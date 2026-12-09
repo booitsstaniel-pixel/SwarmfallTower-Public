@@ -10,7 +10,7 @@ namespace Swarmfall
         // Above zero, the shot is drawn as a long pointed harpoon of this length instead of a ball.
         public float Spear;
         public string Elem;
-        // A hostile shot's category: special hits are reduced by Will instead of Armor.
+        // The shot's category: a special hit is defended by Will, a physical one by Armor.
         public bool Special;
         public uint Color;
         public bool Hostile, Returns, Turned;
@@ -44,6 +44,7 @@ namespace Swarmfall
             p.Pierce = 0;
             p.Spear = 0;
             p.Hostile = false;
+            p.Special = false;
             p.Gravity = 0;
             p.Blast = 0;
             p.Returns = false;
@@ -58,7 +59,7 @@ namespace Swarmfall
             return p;
         }
 
-        public void EnemyShot(float x, float y, float z, float nx, float nz, float speed, float dmg, uint color, bool special = false)
+        public void EnemyShot(float x, float y, float z, float nx, float nz, float speed, float dmg, uint color)
         {
             Shot p = Spawn();
             if (p == null) return;
@@ -67,7 +68,6 @@ namespace Swarmfall
             p.Life = 4;
             p.Radius = 0.5f;
             p.Dmg = dmg;
-            p.Special = special;
             p.Color = color;
             p.Hostile = true;
             p.Size = 1;
@@ -116,7 +116,7 @@ namespace Swarmfall
                         if (p.Y <= terrain.HeightAt(p.X, p.Z))
                         {
                             float y = terrain.HeightAt(p.X, p.Z);
-                            run.Blast(p.X, y, p.Z, p.Blast, p.Dmg, p.Elem, p.Color, p.Knock, p.St, p.CritBonus);
+                            run.Blast(p.X, y, p.Z, p.Blast, p.Dmg, p.Elem, p.Color, p.Knock, p.St, p.CritBonus, null, p.Special);
                             alive = false;
                         }
                     }
@@ -136,7 +136,7 @@ namespace Swarmfall
                         float reach = player.Radius + p.Radius;
                         if (dx * dx + dz * dz < reach * reach && M.Abs(dy) < 1.5f)
                         {
-                            player.Hurt(p.Dmg, p.Special);
+                            player.Hurt(p.Dmg);
                             alive = false;
                         }
                     }
@@ -164,7 +164,7 @@ namespace Swarmfall
                 float speed = M.Hypot(p.Vx, p.Vz);
                 if (speed < 0.001f) speed = 1;
                 float k = p.Knock > 0 ? p.Knock : 3;
-                run.DamageEnemy(i, p.Dmg, p.Elem, HitOpts.From(p.St, p.Vx / speed * k, p.Vz / speed * k, p.CritBonus));
+                run.DamageEnemy(i, p.Dmg, p.Elem, HitOpts.From(p.St, p.Vx / speed * k, p.Vz / speed * k, p.CritBonus, p.Special));
                 run.Vfx.Burst(p.X, p.Y, p.Z, p.Color, 4, 4, 0.2f, 0.25f);
                 if (!p.Returns && p.Pierce-- <= 0) alive = false;
             });

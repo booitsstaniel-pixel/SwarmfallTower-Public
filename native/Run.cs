@@ -101,6 +101,9 @@ namespace Swarmfall
         public Run(Profile profile)
         {
             Profile = profile;
+            // A new run starts on the title and menus, with the mute setting carried over from the last one.
+            Music.Shared.Play(Data.MenuMusic);
+            Audio.Muted = Music.Shared.Muted;
             // The menu remembers the last mode and difficulty you chose.
             Mode = Profile.Get("lastMode") == 1 ? GameMode.Survival : GameMode.Classic;
             DifficultyIndex = (int)Math.Min(Profile.Get("lastDifficulty"), Data.Difficulties.Length - 1);
@@ -166,6 +169,7 @@ namespace Swarmfall
         {
             Zone = n;
             Biome biome = Data.Biomes[(n - 1 + biomeOffset) % Data.Biomes.Length];
+            Music.Shared.Play(biome.Music);
             uint seed = (uint)(100 + n * 37 + biomeOffset * 13);
             Terrain = new Terrain(seed, biome);
             TerrainVersion++;
@@ -203,8 +207,10 @@ namespace Swarmfall
         }
 
         // All player damage goes through here, so crits, stats and on-hit items apply once.
+        // amount is the attacker's half of the damage formula; the target's Armor or Will finishes it here.
         public bool DamageEnemy(int i, float amount, string elem, HitOpts opts)
         {
+            amount = Enemies.Defended(i, amount, opts.Special);
             // An immune target takes nothing, so it can't react, crit or feed lifesteal.
             if (Enemies.TypeMultiplier(i, elem) == 0) return Enemies.Hit(i, amount, elem, opts);
             Stats stats = Player.Stats;
@@ -217,17 +223,19 @@ namespace Swarmfall
                 Hud.Text(Enemies.X[i], Enemies.Y[i] + Enemies.Hgt[i] + 1, Enemies.Z[i], "Bonk!", Hud.TextCrit);
             }
             float x = Enemies.X[i], z = Enemies.Z[i];
-            dmg = ApplyReaction(i, elem, dmg);
+            if (opts.Exploit > 0 && Enemies.HasStatus(i)) dmg *= opts.Exploit;
+            dmg = ApplyReaction(i, elem, dmg, opts.NoAutomaticWet);
             opts.Crit = crit;
             if (!Enemies.Hit(i, dmg, elem, opts)) return false;
             if (stats.Lifesteal > 0 && !Player.IsDead && !Director.HealingBlocked) Player.Hp = M.Min(stats.MaxHp, Player.Hp + dmg * stats.Lifesteal);
+            if (opts.Drain > 0 && !Player.IsDead) Player.Heal(dmg * opts.Drain);
             if (crit && Player.ItemCount("storm-coil") > 0) CritBolt(x, z);
             return true;
         }
 
         // Hitting a target that already carries a status can set off a reaction with the new element.
         // Returns the damage, raised if a reaction happened.
-        float ApplyReaction(int i, string elem, float dmg)
+        float ApplyReaction(int i, string elem, float dmg, bool noAutomaticWet = false)
         {
             Enemies e = Enemies;
             if (elem == null) return dmg;
@@ -291,7 +299,7 @@ namespace Swarmfall
                     Vfx.Burst(e.X[i], e.Y[i] + e.Hgt[i] * 0.5f, e.Z[i], color, 12, 6, 0.3f, 0.4f);
                 }
             }
-            if (elem == "water") e.WetT[i] = M.Max(e.WetT[i], WetDuration);
+            if (elem == "water" && !noAutomaticWet) e.WetT[i] = M.Max(e.WetT[i], WetDuration);
             return result;
         }
 
@@ -317,12 +325,12 @@ namespace Swarmfall
             });
             if (target < 0) return;
             lastBolt = Time;
-            float dmg = (12 + Player.Level * 2) * Player.ItemCount("storm-coil") * Player.Stats.Focus;
+            float dmg = Enemies.Defended(target, Player.Attack(12 * Player.ItemCount("storm-coil"), true), true);
             Vfx.BeamFx(Enemies.X[target], Enemies.Y[target] + 14, Enemies.Z[target], Enemies.X[target], Enemies.Y[target], Enemies.Z[target], Data.ElemColor("volt"), 0.45f, 0.16f);
             Enemies.Hit(target, dmg, "volt", new HitOpts { Stun = 0.2f });
         }
 
-        public void Blast(float x, float y, float z, float r, float dmg, string elem, uint color, float knock, Status st, float critBonus, string secondElem = null)
+        public void Blast(float x, float y, float z, float r, float dmg, string elem, uint color, float knock, Status st, float critBonus, string secondElem = null, bool special = false)
         {
             Enemies.Query(x, z, r, i =>
             {
@@ -332,7 +340,7 @@ namespace Swarmfall
                 if (d < 0.001f) d = 0.001f;
                 EnemyDef def = Enemies.Kinds[Enemies.Kind[i]];
                 string used = Data.BestElem(elem, secondElem, def.Elem, def.Elem2);
-                DamageEnemy(i, dmg, used, HitOpts.From(st, dx / d * knock, dz / d * knock, critBonus));
+                DamageEnemy(i, dmg, used, HitOpts.From(st, dx / d * knock, dz / d * knock, critBonus, special));
             });
             Vfx.RingFx(x, y, z, r, color, 0.35f, 0.2f);
             Vfx.Burst(x, y + 0.6f, z, color, M.Min(30, 8 + r * 3), r * 1.6f, 0.34f, 0.5f);
@@ -341,13 +349,13 @@ namespace Swarmfall
         }
 
         // Delayed attack that warns the player with a danger zone first.
-        public void EnemyBlast(float x, float z, float r, float delay, float dmg, uint color, bool special = false)
+        public void EnemyBlast(float x, float z, float r, float delay, float dmg, uint color)
         {
             float y = Terrain.HeightAt(x, z);
             Vfx.Telegraph(x, y, z, r, color, delay);
             After(delay, () =>
             {
-                if (M.Hypot(Player.X - x, Player.Z - z) < r + Player.Radius && Player.Y - y < 2) Player.Hurt(dmg, special);
+                if (M.Hypot(Player.X - x, Player.Z - z) < r + Player.Radius && Player.Y - y < 2) Player.Hurt(dmg);
                 Vfx.RingFx(x, y, z, r, color, 0.3f);
                 Vfx.Burst(x, y + 0.4f, z, color, 14, 7, 0.3f);
                 AddTrauma(0.15f);
@@ -374,11 +382,16 @@ namespace Swarmfall
             if (M.Rand() < (big ? 0.5f : 0.012f)) Pickups.Spawn(Pickups.Heart, x, y, z, 0);
             if (elite && M.Rand() < 0.3f * LootMult) Encounters.DropChest(x, z);
 
-            if (Player.ItemCount("reaper-sash") > 0 && Kills % 100 == 0 && Kills <= 3000) Player.AddStat("power", true, 0.01f);
+            if (elite && Player.Eats(def.Id))
+            {
+                Player.Meals[def.Id] = (Player.Meals.ContainsKey(def.Id) ? Player.Meals[def.Id] : 0) + 1;
+                Hud.Toast(Player.Stage.Name + " can eat the " + def.Name + " you beat");
+            }
+            if (Player.ItemCount("reaper-sash") > 0 && Kills % 100 == 0 && Kills <= 3000) Player.AddStat("power", true, 0.001f);
             int core = Player.ItemCount("ember-core");
             if (core > 0 && Enemies.BurnT[i] > 0 && M.Rand() < 0.5f)
             {
-                After(0, () => Blast(x, y, z, 3.5f, (10 + Player.Level * 1.5f) * core * Player.Stats.Focus, "fire", Data.ElemColor("fire"), 2, new Status(2, 0, 0), 0));
+                After(0, () => Blast(x, y, z, 3.5f, Player.Attack(10 * core, true), "fire", Data.ElemColor("fire"), 2, new Status(2, 0, 0), 0, null, true));
             }
 
             uint color = Data.ElemColor(def.Elem);
@@ -433,6 +446,12 @@ namespace Swarmfall
         {
             State = GameState.Play;
             WantsMouseLook = true;
+        }
+
+        public void OfferEvolution()
+        {
+            Choice evolution = Player.EvolutionChoice(true);
+            if (evolution != null) OpenChoice(evolution);
         }
 
         public void Earn(int shards)
@@ -583,8 +602,7 @@ namespace Swarmfall
                 return;
             }
 
-            if (State == GameState.Play && Player.CanEvolve) Player.Evolve();
-            if (State == GameState.Play && Player.NeedsForm) Player.TakeForm(Player.PickForm());
+            if (State == GameState.Play) { Choice evolution = Player.EvolutionChoice(); if (evolution != null) OpenChoice(evolution); }
 
             if (State == GameState.Play)
             {
@@ -631,13 +649,13 @@ namespace Swarmfall
                 if (State == GameState.Play) Pause();
                 else Resume();
             }
-            if (Input.Hit(Keys.M)) Audio.Muted = !Audio.Muted;
+            if (Input.Hit(Keys.M)) Music.Shared.Muted = Audio.Muted = !Audio.Muted;
             if (State == GameState.Choice)
             {
-                if (Input.Hit(Keys.D1)) Hud.ChooseCard(0);
-                else if (Input.Hit(Keys.D2)) Hud.ChooseCard(1);
-                else if (Input.Hit(Keys.D3)) Hud.ChooseCard(2);
-                else if (Input.Hit(Keys.D4)) Hud.ChooseCard(3);
+                if (Input.Hit(Keys.D1)) Hud.ChooseVisibleCard(0);
+                else if (Input.Hit(Keys.D2)) Hud.ChooseVisibleCard(1);
+                else if (Input.Hit(Keys.D3)) Hud.ChooseVisibleCard(2);
+                else if (Input.Hit(Keys.D4)) Hud.ChooseVisibleCard(3);
                 else if (Input.Hit(Keys.Escape)) Hud.CloseButton();
                 else if (Hud.Opts != null && Hud.Opts.Tools)
                 {

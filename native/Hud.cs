@@ -189,6 +189,11 @@ namespace Swarmfall
             run.CloseChoice();
         }
 
+        public void ChooseVisibleCard(int k)
+        {
+            if (k < choiceColumns) ChooseCard(choicePage * choiceColumns + k);
+        }
+
         public void CloseButton()
         {
             if (Opts == null || Opts.CloseLabel == null) return;
@@ -491,11 +496,11 @@ namespace Swarmfall
             if (owned)
             {
                 float used = Wrapped(small, p.Blurb, tx, y + 68, tw, TextCol);
-                string line = "HP " + (int)p.MaxHp + " · Might x" + p.Might.ToString("0.00") + " · Focus x" + p.Focus.ToString("0.00") + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)");
+                string line = "HP " + (int)p.MaxHp + " · Might " + (int)p.Might + " · Focus " + (int)p.Focus + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)");
                 float more = Wrapped(small, line, tx, y + 72 + used, tw, Muted);
-                if (p.Forms != null) Label(small, "Changes form at Lv " + p.FormLevel, tx, y + 76 + used + more, Gold, 0, 1);
-                else if (p.Evolutions.Length == 1) Label(small, "Evolves at Lv " + p.Evolutions[0].Level, tx, y + 76 + used + more, Gold, 0, 0);
-                else if (p.Evolutions.Length > 0) Label(small, "Evolves at Lv " + p.Evolutions[0].Level + " and Lv " + p.Evolutions[p.Evolutions.Length - 1].Level, tx, y + 76 + used + more, Gold, 0, 0);
+                if (p.Forms != null) Label(small, "Can change form from Lv " + p.FormLevel, tx, y + 76 + used + more, Gold, 0, 1);
+                else if (p.Evolutions.Length == 1) Label(small, "Can evolve from Lv " + p.Evolutions[0].Level, tx, y + 76 + used + more, Gold, 0, 0);
+                else if (p.Evolutions.Length > 0) Label(small, "Can evolve from Lv " + p.Evolutions[0].Level + " and Lv " + p.Evolutions[p.Evolutions.Length - 1].Level, tx, y + 76 + used + more, Gold, 0, 0);
                 string modeText = run.Mode == GameMode.Survival ? "Mode: Survival (endless)" : "Mode: Classic (3 zones)";
                 if (Button(modeText, StartX, y + 14, StartW, 36, false))
                 {
@@ -612,7 +617,7 @@ namespace Swarmfall
             Label(small, p.Role.ToUpper() + " · " + p.TypeLine(), x + StarterW / 2, y, tone, 1, 0);
             y += 30;
             y += Wrapped(small, p.Blurb, tx, y, tw, TextCol) + 8;
-            y += Wrapped(small, "HP " + (int)p.MaxHp + " · Might x" + p.Might.ToString("0.00") + " · Focus x" + p.Focus.ToString("0.00") + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)"), tx, y, tw, Muted) + 8;
+            y += Wrapped(small, "HP " + (int)p.MaxHp + " · Might " + (int)p.Might + " · Focus " + (int)p.Focus + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)"), tx, y, tw, Muted) + 8;
             var names = new List<string>();
             foreach (Stage st in p.Stages()) names.Add(st.Name);
             Wrapped(small, "Evolves: " + string.Join(", then ", names.ToArray()), tx, y, tw, Gold);
@@ -821,8 +826,8 @@ namespace Swarmfall
             Bar(bx, 44, bw, 20, p.Hp / s.MaxHp, 0x3fd27c);
             Label(small, (int)Math.Ceiling(p.Hp) + " / " + (int)Math.Ceiling(s.MaxHp), bx + bw / 2, 44, TextCol, 1, 1);
             Bar(bx, 66, bw, 9, p.Xp / p.XpNext, Mint);
-            if (p.StageIndex + 1 < p.Stages.Length) Label(small, "Evolves at Lv " + p.Stages[p.StageIndex + 1].Level, bx, 77, Muted, 0, 1);
-            else if (p.Partner.Forms != null && p.StageIndex == 0) Label(small, "Changes form at Lv " + p.Partner.FormLevel, bx, 77, Muted, 0, 1);
+            if (p.StageIndex + 1 < p.Stages.Length) Label(small, "Can evolve from Lv " + p.Stages[p.StageIndex + 1].Level, bx, 77, Muted, 0, 1);
+            else if (p.Partner.Forms != null && p.StageIndex == 0) Label(small, "Can change form from Lv " + p.Partner.FormLevel, bx, 77, Muted, 0, 1);
             else if (p.SecondElem != null) Label(small, Data.Elements[p.Elem].Name + " / " + Data.Elements[p.SecondElem].Name, bx, 77, Muted, 0, 1);
             List<Drone> allies = p.Allies();
             for (int k = 0; k < allies.Count; k++)
@@ -952,12 +957,15 @@ namespace Swarmfall
             Rect(x, y + lift, cw, ch, Panel, alpha);
             Border(x, y + lift, cw, ch, 3, Banishing ? Danger : card.Color, alpha);
             Label(small, card.Tag.ToUpper(), x + 14, y + lift + 12, card.Color, 0, 0, alpha);
-            Label(small, (k + 1).ToString(), x + cw - 12, y + lift + 12, Muted, 2, 0);
+            Label(small, (k % choiceColumns + 1).ToString(), x + cw - 12, y + lift + 12, Muted, 2, 0);
             Wrapped(medium, card.Title, x + 14, y + lift + 34, cw - 28, TextCol);
             Wrapped(small, card.Disabled ? card.Desc + " (not enough gold)" : card.Desc, x + 14, y + lift + 90, cw - 28, Muted);
             if (Clicked(x, y, cw, ch)) ChooseCard(k);
         }
 
+        Choice pagedChoice;
+        int choicePage;
+        int choiceColumns = 4;
         void DrawChoice()
         {
             Choice o = Opts;
@@ -969,14 +977,30 @@ namespace Swarmfall
             y += large.LineHeight + 2;
             Label(small, Banishing ? "Choose a card to remove for the rest of the run" : o.Sub, cx, y, TextCol, 1);
             y += small.LineHeight + 20;
-            const float cw = 280, ch = 190, gap = 14;
+            const float gap = 14;
             int n = o.Cards.Count;
-            float x = cx - (n * cw + (n - 1) * gap) / 2;
+            if (pagedChoice != o) { pagedChoice = o; choicePage = 0; }
+            int cols = Math.Min(n, Math.Max(1, (int)((w - 32) / 294)));
+            choiceColumns = cols;
+            int pages = (n + cols - 1) / cols;
+            choicePage = Math.Min(choicePage, pages - 1);
+            int first = choicePage * cols, visible = Math.Min(cols, n - first);
+            int rows = 1;
+            float cw = Math.Min(280, (w - 32 - (cols - 1) * gap) / cols);
+            float ch = Math.Min(190, (h - y - 100 - (rows - 1) * gap) / rows);
+            float x = cx - (cols * cw + (cols - 1) * gap) / 2;
             // Snapshot: choosing a card can close the choice or replace the list.
             List<Card> cards = o.Cards;
-            for (int i = 0; i < n && i < cards.Count; i++) DrawCard(cards[i], i, x + i * (cw + gap), y, cw, ch);
-            y += ch + 28;
+            for (int i = 0; i < visible && first + i < cards.Count; i++) DrawCard(cards[first + i], first + i, x + i * (cw + gap), y, cw, ch);
+            y += rows * (ch + gap) + 14;
             if (run.State != GameState.Choice || Opts == null) return;
+            if (pages > 1)
+            {
+                if (Button("Previous", cx - 190, y, 130, 36, false, choicePage > 0)) choicePage--;
+                Label(small, (choicePage + 1) + " / " + pages, cx, y + 8, Muted, 1);
+                if (Button("Next", cx + 60, y, 130, 36, false, choicePage + 1 < pages)) choicePage++;
+                y += 48;
+            }
             if (o.Tools)
             {
                 Player p = run.Player;
@@ -1016,7 +1040,7 @@ namespace Swarmfall
             Label(large, "Paused", cx, y, TextCol, 1, 3);
             y += large.LineHeight + 4;
             string heat = run.Heat > 0 ? " · Difficulty +" + Math.Round(run.Heat * 100) + "%" : "";
-            Label(small, "Might x" + s.Might.ToString("0.00") + " · Focus x" + s.Focus.ToString("0.00") + " · Armor " + Math.Round(s.Armor) + " · Will " + Math.Round(s.Will) + " · Attack speed x" + s.Haste.ToString("0.00") + " · Area x" + s.Area.ToString("0.00") + " · Crit " + Math.Round(s.Crit * 100) + "%" + heat, cx, y, TextCol, 1);
+            Label(small, "Lv " + p.Level + " · Might " + Math.Round(s.Might) + " · Focus " + Math.Round(s.Focus) + " · Armor " + Math.Round(s.Armor) + " · Will " + Math.Round(s.Will) + " · Attack speed x" + s.Haste.ToString("0.00") + " · Area x" + s.Area.ToString("0.00") + " · Crit " + Math.Round(s.Crit * 100) + "%" + heat, cx, y, TextCol, 1);
             y += small.LineHeight + 22;
 
             var moves = new List<string>();
@@ -1043,6 +1067,7 @@ namespace Swarmfall
             BuildColumn("Allies", allyRows, x + colW, y + 200);
 
             float by = h - 90;
+            if (Button("Evolve", cx - 80, by - 54, 160, 42, false, p.EvolutionOptions().Count > 0)) { run.OfferEvolution(); return; }
             if (Button("Resume", cx - 170, by, 160, 46, true)) run.Resume();
             if (Button("Quit to menu", cx + 10, by, 160, 46, false)) Program.Restart = true;
         }

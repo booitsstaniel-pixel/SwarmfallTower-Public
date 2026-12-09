@@ -9,6 +9,7 @@ namespace Swarmfall
         public int Count;
         public readonly float[] X, Y, Z, Vx, Vy, Vz, R, G, B, Size, Alpha, Life, MaxLife, S0, S1, Grav, Drag;
         readonly float[][] all;
+        public readonly float[] Opacity;
 
         public ParticleLayer(int capacity)
         {
@@ -20,10 +21,11 @@ namespace Swarmfall
             Life = new float[capacity]; MaxLife = new float[capacity];
             S0 = new float[capacity]; S1 = new float[capacity];
             Grav = new float[capacity]; Drag = new float[capacity];
-            all = new[] { X, Y, Z, Vx, Vy, Vz, R, G, B, Size, Alpha, Life, MaxLife, S0, S1, Grav, Drag };
+            Opacity = new float[capacity];
+            all = new[] { X, Y, Z, Vx, Vy, Vz, R, G, B, Size, Alpha, Life, MaxLife, S0, S1, Grav, Drag, Opacity };
         }
 
-        public void Spawn(float x, float y, float z, float vx, float vy, float vz, float life, float s0, float s1, uint color, float gravity, float drag)
+        public void Spawn(float x, float y, float z, float vx, float vy, float vz, float life, float s0, float s1, uint color, float gravity, float drag, float opacity = 1)
         {
             int i = Count;
             if (i >= Capacity) i = M.RangeInt(0, Capacity);
@@ -35,7 +37,7 @@ namespace Swarmfall
             Life[i] = MaxLife[i] = life;
             S0[i] = s0; S1[i] = s1;
             Grav[i] = gravity; Drag[i] = drag;
-            Size[i] = s0; Alpha[i] = 1;
+            Size[i] = s0; Alpha[i] = Opacity[i] = opacity;
         }
 
         public void Update(float dt)
@@ -59,7 +61,7 @@ namespace Swarmfall
                 Z[i] += Vz[i] * dt;
                 float t = Life[i] / MaxLife[i];
                 Size[i] = S1[i] + (S0[i] - S1[i]) * t;
-                Alpha[i] = M.Min(1, t * 2.5f);
+                Alpha[i] = M.Min(1, t * 2.5f) * Opacity[i];
                 i++;
             }
         }

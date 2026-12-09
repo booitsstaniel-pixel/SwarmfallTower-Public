@@ -114,9 +114,9 @@ namespace Swarmfall
                 case EncKind.Chest: return n.Cost > 0 ? "E: open chest (" + n.Cost + " gold, you have " + run.Money + ")" : "E: open chest (free)";
                 case EncKind.Cursed: return "E: open cursed chest (free... are you sure?)";
                 case EncKind.TradeAltar: return "E: trade one stat for another";
-                case EncKind.Risk: return "E: raise the difficulty for more XP and loot";
-                case EncKind.Fossil: return "E: revive a fossil for max HP";
-                case EncKind.Merchant: return "E: browse the shop";
+                case EncKind.Risk: return "E: Greed Altar - raise difficulty for more XP and loot";
+                case EncKind.Fossil: return "E: explore the Dig Site (costs max HP)";
+                case EncKind.Merchant: return "E: browse Boarder's stall";
                 case EncKind.Machine: return "E: fuse two max-level moves";
                 case EncKind.Stone: return "E: challenge the guardian now";
                 default: return "";
@@ -161,7 +161,7 @@ namespace Swarmfall
                     run.Heat += 0.2f;
                     run.Player.Stats.XpGain *= 1.25f;
                     run.LootMult *= 1.25f;
-                    hud.Banner("The zone gets harder", "+20% difficulty, +25% XP and loot");
+                    hud.Banner("Greed Altar awakened", "+20% difficulty, +25% XP and loot");
                     audio.Alarm();
                     vfx.RingFx(o.X, o.Y, o.Z, 8, 0xff4a5e, 0.6f);
                     break;
@@ -231,15 +231,15 @@ namespace Swarmfall
             };
             run.QueueChoice(() => new Choice
             {
-                Title = "Fossil shrine",
-                Sub = "Revive a fossil. It gives you power, but costs max HP for the rest of the run.",
+                Title = "Dig Site",
+                Sub = "Choose a find to excavate. It grants power, but costs max HP for the rest of the run.",
                 CloseLabel = "Not now",
                 Cards = new List<Card>
                 {
-                    new Card { Key = "f1", Title = "Spiral Fossil", Tag = "Item", Color = 0xc88cff, Desc = "Choose between 2 epic or better items. -15% max HP.",
-                        Run = cost(0.15f, () => run.QueueChoice(() => new Choice { Title = "Fossil gift", Sub = "Pick one", Cards = Upgrades.RollItemCards(player, 2, 2) })) },
-                    new Card { Key = "f2", Title = "Dome Fossil", Tag = "Blessing", Color = 0xffc53b, Desc = "Choose a strong blessing. -20% max HP.", Run = cost(0.2f, () => QueueBlessing(2)) },
-                    new Card { Key = "f3", Title = "Amber Fossil", Tag = "Partner", Color = 0x49c8ff, Desc = "An ancient flyer fights beside you for the rest of the run. -25% max HP.", Run = cost(0.25f, player.AddDrone) },
+                    new Card { Key = "f1", Title = "Treasure", Tag = "Item", Color = 0xc88cff, Desc = "Choose between 2 epic or better items. -15% max HP.",
+                        Run = cost(0.15f, () => run.QueueChoice(() => new Choice { Title = "Excavated Treasure", Sub = "Pick one", Cards = Upgrades.RollItemCards(player, 2, 2) })) },
+                    new Card { Key = "f2", Title = "Relic", Tag = "Blessing", Color = 0xffc53b, Desc = "Choose a strong blessing. -20% max HP.", Run = cost(0.2f, () => QueueBlessing(2)) },
+                    new Card { Key = "f3", Title = "Fossil", Tag = "Partner", Color = 0x49c8ff, Desc = "An ancient flyer fights beside you for the rest of the run. -25% max HP.", Run = cost(0.25f, player.AddDrone) },
                 },
             });
         }
@@ -269,7 +269,7 @@ namespace Swarmfall
                         give();
                     };
                 }
-                return new Choice { Title = "Merchant", Sub = "You have " + run.Money + " gold", Cards = cards, CloseLabel = "Leave" };
+                return new Choice { Title = "Boarder's Stall", Sub = "You have " + run.Money + " gold", Cards = cards, CloseLabel = "Leave" };
             });
         }
 
@@ -321,8 +321,8 @@ namespace Swarmfall
                 if (o.Type == EncKind.Pod && d < 2.2f)
                 {
                     o.Used = true;
-                    float dmg = 40 * (1 + run.Zone) * p.Stats.Focus;
-                    run.Blast(o.X, o.Y + 0.5f, o.Z, PodRadius, dmg, "volt", 0xffd93b, 14, new Status(0, 0, 0.6f), 0);
+                    float dmg = p.Attack(40 * (1 + run.Zone), true);
+                    run.Blast(o.X, o.Y + 0.5f, o.Z, PodRadius, dmg, "volt", 0xffd93b, 14, new Status(0, 0, 0.6f), 0, null, true);
                     run.AddTrauma(0.4f);
                     run.Hud.Toast("Pod detonated");
                 }
@@ -351,3 +351,5 @@ namespace Swarmfall
         public static float ChargeRingRadius { get { return ChargeRadius; } }
     }
 }
+
+

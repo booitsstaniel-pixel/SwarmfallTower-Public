@@ -153,6 +153,10 @@ namespace Swarmfall
             ok &= CheckPortalSwarm(report);
             ok &= CheckStarterChoice(report);
             ok &= CheckSlimeForms(report);
+            ok &= CheckMusic(report);
+            ok &= CheckTypeDesignMoves(report);
+            ok &= CheckGuwugBranches(report);
+            ok &= CheckBachibebi(report);
             ok &= CheckRoster(report);
             ok &= CheckUpgrades(report);
             ok &= CheckSecondTypes(report);
@@ -357,6 +361,7 @@ namespace Swarmfall
                     ok &= Expect(p.StageIndex == stageBefore, partner.Name + " evolved too early", report);
                     p.Level = next.Level;
                     Advance(run, 2);
+                    if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                     ok &= Expect(p.Stage == next, partner.Name + " should be " + next.Name + " at level " + next.Level, report);
                     ok &= Expect(run.Atlas.Frame(p.Stage.Id) >= 0, next.Name + " needs art", report);
                 }
@@ -479,7 +484,7 @@ namespace Swarmfall
                 float before = run.Enemies.Hp[i];
                 p.Stats.Crit = 0;
                 run.Blast(run.Enemies.X[i], 0, run.Enemies.Z[i], 2, 100, partner.Elem, 0xffffff, 0, default(Status), 0, p.SecondElem);
-                ok &= Expect(M.Abs(before - run.Enemies.Hp[i] - 200) < 1, p.Stage.Name + " blasts should choose its stronger second type", report);
+                ok &= Expect(M.Abs(before - run.Enemies.Hp[i] - 2 * run.Enemies.Defended(i, 100, false)) < 1, p.Stage.Name + " blasts should choose its stronger second type", report);
             }
             // Sleach starts Basic/Iron; at Dealeach, Volt replaces Iron rather than adding a third type.
             Partner sleach = Array.Find(Data.Partners, x => x.Id == "sleach");
@@ -527,9 +532,9 @@ namespace Swarmfall
         static bool CheckTypeChart(StringBuilder report)
         {
             bool ok = true;
-            string[] order = { "fire", "water", "leaf", "volt", "stone", "iron", "venom", "spirit", "basic" };
+            string[] order = { "fire", "water", "leaf", "volt", "stone", "iron", "venom", "spirit", "basic", "sky" };
             // Rows attack, columns defend. h is half, 0 is immune, - is normal.
-            string[] chart = { "hh2-h2-2-", "2hh-22---", "h2h-2h---", "-2hh02---", "2-h2-h20-", "hh2h2h-2-", "-22-h0hh2", "h--2-h220", "----hh-0-" };
+            string[] chart = { "hh2-h22---", "2hh-2-h2-h", "h2h22hh--h", "-2-h02-h-2", "2hh2h-20-2", "h-2h2h-2--", "-22-h0h02h", "-h-2-h-h2-", "----hh-0--", "-22hhh2--h" };
             for (int a = 0; a < order.Length; a++)
             {
                 for (int d = 0; d < order.Length; d++)
@@ -541,7 +546,7 @@ namespace Swarmfall
                 ok &= Expect(Data.TypeFusions.ContainsKey(order[a]), order[a] + " should have a type fusion", report);
                 ok &= Expect(Array.FindAll(Data.MoveList, m => m.Elem == order[a]).Length >= 2, order[a] + " should have two moves to fuse", report);
             }
-            ok &= Expect(Data.Effectiveness("water", "stone", "iron") == 4 && Data.Effectiveness("fire", "water", "stone") == 0.25f && Data.Effectiveness("volt", "water", "stone") == 0, "dual types should multiply", report);
+            ok &= Expect(Data.Effectiveness("water", "fire", "stone") == 4 && Data.Effectiveness("fire", "water", "stone") == 0.25f && Data.Effectiveness("volt", "water", "stone") == 0, "dual types should multiply", report);
 
             var run = new Run();
             Partner artSource = Array.Find(Data.Partners, x => x.Id == "burrowkit");
@@ -563,7 +568,7 @@ namespace Swarmfall
             int warden = e.Spawn("tower-warden", run.Player.X - 12, run.Player.Z, 1000, 1);
             hp = e.Hp[warden];
             e.Hit(warden, 100, "water", default(HitOpts));
-            ok &= Expect(M.Abs(hp - e.Hp[warden] - 400) < 1, "tide should do 4x to stone and iron", report);
+            ok &= Expect(M.Abs(hp - e.Hp[warden] - 200) < 1, "tide should do 2x to stone/iron (stone only)", report);
 
             int shock = e.Spawn("shockling", run.Player.X, run.Player.Z + 12, 1000, 1);
             ok &= Expect(e.AttackDamage(shock, 10) == 0, "volt attacks should not hurt a stone partner", report);
@@ -598,15 +603,12 @@ namespace Swarmfall
             ok &= Expect(st.Power(false) == 2 && st.Power(true) == 3 && st.Guard(false) == 4 && st.Guard(true) == 6, "power and guard should follow the category", report);            golem.Player.AddStat("power", true, 0.5f);
             golem.Player.AddStat("guard", false, 1);
             ok &= Expect(st.Might == 3 && st.Focus == 4.5f && st.Armor == 5 && st.Will == 7, "power and guard should raise both stats", report);
-            golem.GodMode = false;
-            golem.Player.Iframes = 0;
-            float before = golem.Player.Hp;
-            golem.Player.Hurt(20, false);
-            ok &= Expect(M.Abs(before - golem.Player.Hp - 15) < 0.01f, "armor should block a physical hit", report);
-            golem.Player.Iframes = 0;
-            before = golem.Player.Hp;
-            golem.Player.Hurt(20, true);
-            ok &= Expect(M.Abs(before - golem.Player.Hp - 13) < 0.01f, "will should block a special hit", report);
+            // The damage formula: ((2 x Level / 5 + 2) x Power x Attack / Defense / 50 + 2).
+            ok &= Expect(M.Abs(Data.Defend(Data.Attack(1, 10, 50), 50) - (2.4f * 10 * Data.PowerScale / 50 + 2)) < 0.01f, "level 1, equal stats should give 2.4 x power / 50 + 2", report);
+            ok &= Expect(Data.Defend(Data.Attack(40, 10, 50), 50) > 6 * Data.Defend(Data.Attack(1, 10, 50), 50), "level 40 should hit about 7 times as hard as level 1", report);
+            ok &= Expect(Data.Defend(Data.Attack(1, 10, 50), 100) < Data.Defend(Data.Attack(1, 10, 50), 50), "more defense should mean less damage", report);
+            st.Armor = 400; st.Will = 4;
+            ok &= Expect(golem.Enemies.HitOnPlayer(big, 10, true) > golem.Enemies.HitOnPlayer(big, 10, false), "enemy hits should use armor or will by category", report);
             // The four moves added on 2026-11-09.
             Func<string, string, bool, bool> isMove = (id, elem, special) => { MoveDef md = Data.Move(id); return md.Elem == elem && md.Special == special; };
             ok &= Expect(isMove("flame-claw", "fire", false) && isMove("sun-shot", "leaf", true) && isMove("zip-jab", "volt", false) && isMove("lightning-charge", "volt", false), "flame claw, sun shot, zip jab and lightning charge should have the asked-for type and category", report);
@@ -670,7 +672,8 @@ namespace Swarmfall
             Func<int, string, float> hit = (i, elem) =>
             {
                 float before = e.Hp[i];
-                run.DamageEnemy(i, 100, elem, default(HitOpts));
+                // An attack that comes to 100 against this target's Armor, before matchups and reactions.
+                run.DamageEnemy(i, 98 * e.Kinds[e.Kind[i]].Armor * 50, elem, default(HitOpts));
                 return before - e.Hp[i];
             };
 
@@ -884,10 +887,10 @@ namespace Swarmfall
             run.Start(Data.Partners[0]);
             Player p = run.Player;
             Stats s = p.Stats;
-            ok &= Expect(M.Abs(s.Might - b.Might * 1.32f) < 0.01f, "damage should be up 32%", report);
+            ok &= Expect(M.Abs(s.Might - b.Might * 1.032f) < 0.01f && M.Abs(s.Focus - b.Focus * 1.032f) < 0.01f, "might and focus should be up 3.2%", report);
             ok &= Expect(M.Abs(s.MaxHp - (b.MaxHp + 48)) < 0.01f && M.Abs(p.Hp - s.MaxHp) < 0.01f, "max HP should be up 48, and start full", report);
             ok &= Expect(M.Abs(s.Speed - b.Speed * 1.15f) < 0.01f, "speed should be up 15%", report);
-            ok &= Expect(M.Abs(s.Armor - (b.Armor + 5)) < 0.01f && M.Abs(s.Regen - (b.Regen + 1)) < 0.01f, "armor and regen should be up", report);
+            ok &= Expect(M.Abs(s.Armor - b.Armor * 1.03f) < 0.01f && M.Abs(s.Regen - (b.Regen + 1)) < 0.01f, "armor and regen should be up", report);
             ok &= Expect(s.MoveSlots == 4 && s.VitaminSlots == 5 && s.CardOptions == 4, "slots and options should be up", report);
             ok &= Expect(p.Refreshes == 5 && p.Skips == 5 && p.Banishes == 3, "run tools should be up", report);
             ok &= Expect(s.Revives == 1, "the run should start with a revive", report);
@@ -1000,13 +1003,204 @@ namespace Swarmfall
             return ok;
         }
 
+        // Bachi creatures evolve by eating a caught ally or a beaten elite, after asking; the roster keeps the creature.
+        static bool CheckBachibebi(StringBuilder report)
+        {
+            bool ok = true;
+            Partner bebi = Array.Find(Data.Partners, x => x.Id == "bachibebi");
+            ok &= Expect(bebi != null && Data.WildDef("shumako") != null && Data.WildDef("bachibebi") != null && Data.WildDef("ghost-flower-stage-1") != null, "bachibebi, shuma'ko and the ghost flower should exist and be catchable", report);
+            if (bebi == null) return false;
+            Partner ramhornP = Array.Find(Data.Partners, x => x.Id == "ramhorn");
+            Partner shumakoP = Array.Find(Data.Partners, x => x.Id == "shumako");
+            var run = new Run();
+            run.Start(bebi);
+            run.GodMode = true;
+            run.Profile.AddToRoster(ramhornP);
+            run.Profile.AddToRoster(shumakoP);
+            Player p = run.Player;
+            p.Level = 12;
+            Advance(run, 3);
+            ok &= Expect(p.StageIndex == 0 && run.State == GameState.Play, "without an ally to eat, bachibebi should not evolve", report);
+            p.AddAlly(Data.WildDef("ramhorn"));
+            Advance(run, 2);
+            ok &= Expect(run.State == GameState.Choice && run.Hud.Opts.Cards.Count == 1 && run.Hud.Opts.CloseLabel == "Not now", "a ramhorn ally should bring up the choice to eat it", report);
+            run.Hud.CloseButton();
+            run.CloseChoice();
+            Advance(run, 3);
+            ok &= Expect(p.StageIndex == 0 && p.Allies().Count == 1 && run.State == GameState.Play, "saying not now should keep the ally and not ask again at once", report);
+            p.Level = 13;
+            Advance(run, 2);
+            ok &= Expect(run.State == GameState.Choice, "it should ask again at the next level", report);
+            run.Hud.ChooseCard(0);
+            Advance(run, 2);
+            ok &= Expect(p.Stage.Name == "Rambachious" && p.Elem == "basic" && p.SecondElem == "fire", "eating ramhorn should give Rambachious (Basic/Flame)", report);
+            ok &= Expect(p.Allies().Count == 0 && run.Profile.Owns(ramhornP), "the ramhorn ally should be used up, but stay on the roster", report);
+            p.Level = 25;
+            Advance(run, 3);
+            ok &= Expect(p.Stage.Name == "Rambachious", "rambachious should wait for a shuma'ko ally", report);
+            p.AddAlly(Data.WildDef("shumako"));
+            Advance(run, 2);
+            if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
+            Advance(run, 2);
+            ok &= Expect(p.Stage.Name == "Rambachi'ko" && p.Elem == "fire" && p.SecondElem == "spirit" && run.Profile.Owns(shumakoP), "eating shuma'ko should give Rambachi'ko (Flame/Spirit)", report);
+
+            // The other way round: shuma'ko first, then ramhorn.
+            var other = new Run();
+            other.Start(bebi);
+            other.GodMode = true;
+            Player q = other.Player;
+            q.Level = 10;
+            // A beaten elite Shuma'ko counts as food, and a Ramhorn elite is recorded for later.
+            int elite = other.Enemies.Spawn("shumako", q.X + 4, q.Z, 1, 1, Flag.Elite);
+            Advance(other, 1);
+            other.Enemies.Hit(elite, 1e7f, null, default(HitOpts));
+            Advance(other, 2);
+            ok &= Expect(q.Meals.ContainsKey("shumako") && q.Meals["shumako"] == 1 && q.Allies().Count == 0, "beating an elite shuma'ko should give bachibebi a meal", report);
+            if (other.State == GameState.Choice) other.Hud.ChooseCard(0);
+            Advance(other, 2);
+            ok &= Expect(q.Stage.Name == "Shumobachi" && q.SecondElem == "spirit" && q.Meals["shumako"] == 0, "eating the beaten shuma'ko should give Shumobachi (Basic/Spirit)", report);
+            var sleachRun = new Run();
+            sleachRun.Start(Array.Find(Data.Partners, x => x.Id == "sleach"));
+            ok &= Expect(!sleachRun.Player.Eats("ramhorn") && !sleachRun.Player.Eats("shumako") && q.Eats("ramhorn"), "only the bachi creatures should eat", report);
+            q.Level = 22;
+            q.AddAlly(Data.WildDef("ramhorn"));
+            Advance(other, 2);
+            if (other.State == GameState.Choice) other.Hud.ChooseCard(0);
+            Advance(other, 2);
+            ok &= Expect(q.Stage.Name == "Rambachi'ko" && q.Elem == "fire" && q.SecondElem == "spirit", "shumobachi should also end as Rambachi'ko", report);
+            report.AppendLine("--- Bachibebi: evolves by eating allies, asks first, both paths meet " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
+        // Guwug branches at level 10 by whichever of Focus, Might or Armor grew most, then follows that branch.
+        static bool CheckGuwugBranches(StringBuilder report)
+        {
+            bool ok = true;
+            Partner guwug = Array.Find(Data.Partners, x => x.Id == "guwug");
+            ok &= Expect(guwug != null && guwug.Forms.Length == 3 && Data.WildDef("guwug") != null, "guwug should exist with 3 branches and be catchable", report);
+            if (guwug == null) return false;
+            string[,] cases = { { "focus", "Wuguun", "Jingu", "spirit" }, { "might", "Gushe", "Jiangu", "iron" }, { "armor", "Xigu", "Jugu", "stone" } };
+            for (int c = 0; c < 3; c++)
+            {
+                var run = new Run();
+                run.Start(guwug);
+                run.GodMode = true;
+                Player p = run.Player;
+                if (cases[c, 0] == "armor") p.AddStat("armor", false, 3); else p.AddStat(cases[c, 0], true, 0.3f);
+                p.Level = 9;
+                Advance(run, 2);
+                ok &= Expect(p.StageIndex == 0, "guwug should not branch before level 10", report);
+                p.Level = 10;
+                Advance(run, 2);
+                if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
+                ok &= Expect(p.Stage.Name == cases[c, 1] && p.Elem == "basic" && p.SecondElem == "venom", cases[c, 0] + " growing most should give " + cases[c, 1] + " (Basic/Toxic)", report);
+                p.Level = 30;
+                Advance(run, 3);
+                if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
+                if (cases[c, 2] == null) ok &= Expect(p.Stage.Name == cases[c, 1] && p.StageIndex == 1, cases[c, 1] + " should have no later stage yet", report);
+                else ok &= Expect(p.Stage.Name == cases[c, 2] && p.Elem == cases[c, 3] && p.SecondElem == "venom", cases[c, 1] + " should carry on into " + cases[c, 2], report);
+            }
+            // Equal growth (none at all, or one pick each of Might and Armor) is settled at random.
+            var tie = new Run();
+            tie.Start(guwug);
+            var none = new HashSet<string>();
+            for (int k = 0; k < 90; k++) none.Add(tie.Player.PickForm().Name);
+            ok &= Expect(none.Count == 3, "with no growth any branch should come up", report);
+            tie.Player.AddStat("might", true, 0.012f);
+            tie.Player.AddStat("armor", true, 0.008f);
+            var two = new HashSet<string>();
+            for (int k = 0; k < 90; k++) two.Add(tie.Player.PickForm().Name);
+            ok &= Expect(two.Count == 2 && two.Contains("Gushe") && two.Contains("Xigu"), "+1.2% might and +0.8% armor should tie", report);
+            report.AppendLine("--- Guwug branches: by stat growth, ties random, each line continues " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
+        // Moves added from the type designs (2026-12-09), and the Drain, Exploit, Crit and Recoil effects they use.
+        static bool CheckTypeDesignMoves(StringBuilder report)
+        {
+            bool ok = true;
+            string[,] moves = { { "sap-bite", "leaf" }, { "seed-bomb", "leaf" }, { "hex", "spirit" }, { "steady-strike", "basic" }, { "surge", "water" }, { "flare-charge", "fire" }, { "chain-lightning", "volt" }, { "rockslide", "stone" }, { "pinpoint", "iron" }, { "toxic-bite", "venom" }, { "fester", "venom" }, { "gust", "sky" }, { "swoop", "sky" } };
+            for (int k = 0; k < moves.GetLength(0); k++)
+            {
+                MoveDef d = Array.Find(Data.MoveList, x => x.Id == moves[k, 0]);
+                ok &= Expect(d != null && d.Elem == moves[k, 1] && d.Signature == null, moves[k, 0] + " should exist as a learnable " + moves[k, 1] + " move", report);
+            }
+            var run = new Run();
+            run.Start(Data.Partners[0]);
+            Player p = run.Player;
+            p.Stats.Crit = 0;
+            Enemies e = run.Enemies;
+            int plain = e.Spawn("skitter", p.X + 40, p.Z, 1000, 1), marked = e.Spawn("skitter", p.X - 40, p.Z, 1000, 1);
+            e.SlowT[marked] = 5;
+            ok &= Expect(!e.HasStatus(plain) && e.HasStatus(marked), "a slowed enemy should count as having a status", report);
+            HitOpts exploit = HitOpts.From(Data.Move("hex").St);
+            float h0 = e.Hp[plain], h1 = e.Hp[marked];
+            run.DamageEnemy(plain, 5, "basic", exploit);
+            run.DamageEnemy(marked, 5, "basic", exploit);
+            float lostPlain = h0 - e.Hp[plain], lostMarked = h1 - e.Hp[marked];
+            ok &= Expect(lostPlain > 0 && Math.Abs(lostMarked - lostPlain * 2) < 0.01f, "Hex should do double damage to an enemy with a status", report);
+            p.Hp = p.Stats.MaxHp * 0.5f;
+            float before = p.Hp;
+            run.DamageEnemy(plain, 5, "basic", HitOpts.From(Data.Move("sap-bite").St));
+            ok &= Expect(p.Hp > before, "Sap Bite should heal you for part of its damage", report);
+            ok &= Expect(Math.Abs(HitOpts.From(Data.Move("pinpoint").St).CritBonus - 0.25f) < 0.001f, "Pinpoint should add 25% crit chance", report);
+            var charge = new Move("flare-charge", Data.Move("flare-charge"));
+            p.Hp = p.Stats.MaxHp;
+            p.FacingX = 1; p.FacingZ = 0;
+            ok &= Expect(Moves.Fire(run, charge), "Flare Charge should fire", report);
+            ok &= Expect(Math.Abs(p.Hp - p.Stats.MaxHp * 0.97f) < 0.01f, "Flare Charge should cost a flat 3% of max HP", report);
+            p.Hp = 1;
+            p.SlideCd = 0; p.SlideT = 0;
+            Moves.Fire(run, charge);
+            ok &= Expect(p.Hp == 1, "recoil should never take you below 1 HP", report);
+            report.AppendLine("--- Type design moves: 13 new moves, Drain, Exploit, Crit and flat recoil " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
+        // Each screen has its song: the title and menus, then each area's song loops until the next area.
+        static bool CheckMusic(StringBuilder report)
+        {
+            bool ok = true;
+            string[,] want = { { "Ashen Hollow", "the-crystal-caves.wav" }, { "Moss Vault", "jungle-on-da-beat.wav" }, { "Drowned Steps", "drowned-steps.wav" }, { "Cinder Gate", "badlands-trompin.wav" } };
+            for (int k = 0; k < want.GetLength(0); k++)
+            {
+                Biome b = Array.Find(Data.Biomes, x => x.Name == want[k, 0]);
+                ok &= Expect(b != null && b.Music == want[k, 1], want[k, 0] + " should play " + want[k, 1], report);
+            }
+            ok &= Expect(Data.MenuMusic == "castle-type-beat.wav", "the title and menus should play Castle type beat", report);
+            var run = new Run();
+            ok &= Expect(Music.Shared.Wanted == Data.MenuMusic, "a new run should start on the menu song", report);
+            run.Start(Data.Partners[0]);
+            string first = Music.Shared.Wanted;
+            ok &= Expect(Array.Exists(Data.Biomes, x => x.Music == first) && first != Data.MenuMusic, "entering a zone should switch to that area's song", report);
+            run.LoadZone(2);
+            ok &= Expect(Music.Shared.Wanted != first, "the next zone should switch to the next area's song", report);
+
+            // The WAV reader, on a tiny generated file.
+            string path = Path.Combine(Path.GetTempPath(), "swarmfall-music-test-" + Guid.NewGuid().ToString("N") + ".wav");
+            using (var w = new BinaryWriter(File.Create(path)))
+            {
+                w.Write("RIFF".ToCharArray()); w.Write(36 + 8); w.Write("WAVE".ToCharArray());
+                w.Write("fmt ".ToCharArray()); w.Write(16); w.Write((short)1); w.Write((short)2); w.Write(48000); w.Write(48000 * 4); w.Write((short)4); w.Write((short)16);
+                w.Write("data".ToCharArray()); w.Write(8); w.Write((short)100); w.Write((short)-100); w.Write((short)200); w.Write((short)-200);
+            }
+            int ch, hz;
+            short[] s = Music.ReadWav(path, out ch, out hz);
+            File.Delete(path);
+            ok &= Expect(ch == 2 && hz == 48000 && s.Length == 4 && s[2] == 200 && s[3] == -200, "the WAV reader should read 16-bit PCM", report);
+            report.AppendLine("--- Music: menu and area songs, switching, WAV reader " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
         // At its level the slime takes the form of its most common move type. Each form is a real, different stage.
         static bool CheckSlimeForms(StringBuilder report)
         {
             bool ok = true;
-            Partner slime = Array.Find(Data.Partners, x => x.Forms != null);
-            ok &= Expect(slime != null && slime.Id == "slime-basic" && slime.Forms.Length == 8 && slime.Evolutions.Length == 0, "the slime should have 8 alternative forms", report);
-            string[] elems = { "fire", "water", "leaf", "volt", "stone", "iron", "venom", "spirit" };
+            Partner slime = Array.Find(Data.Partners, x => x.Id == "slime-basic");
+            ok &= Expect(slime != null && slime.Id == "slime-basic" && slime.Forms.Length == 9 && slime.Evolutions.Length == 0, "the slime should have 9 alternative forms", report);
+            string[] elems = { "fire", "water", "leaf", "volt", "stone", "iron", "venom", "spirit", "sky" };
+            Stage rodney = Array.Find(slime.Forms, x => x.Id == "slime-sky");
+            ok &= Expect(rodney != null && rodney.Name == "Rodney" && rodney.Blurb != null && rodney.Blurb.Contains("many posable fins"), "Rodney should retain its authored description", report);
             var seen = new HashSet<string>();
             foreach (Stage form in slime.Forms)
             {
@@ -1017,16 +1211,18 @@ namespace Swarmfall
                 Player p = run.Player;
                 ok &= Expect(p.Elem == "basic", "a slime should start as Basic", report);
                 ok &= Expect(run.Atlas.Frame(form.Id) >= 0, form.Name + " needs art", report);
+                if (form.Id == "slime-sky") ok &= Expect(run.Atlas.IsDirectional(form.Id), "Rodney should load its authored directional sheet", report);
                 p.Moves.Clear();
                 p.Moves.Add(new Move("quick-jab", Data.Move("quick-jab")));
                 MoveDef typed = Array.Find(Data.MoveList, d => d.Elem == form.Elem && d.Signature == null);
                 p.Moves.Add(new Move(typed.Id, typed));
-                p.Level = 9;
+                p.Level = 24;
                 Advance(run, 2);
                 ok &= Expect(run.State == GameState.Play && p.StageIndex == 0, "the slime should not change before its level", report);
-                p.Level = 10;
+                p.Level = 25;
                 Advance(run, 2);
-                ok &= Expect(run.State != GameState.Choice || !run.Hud.Opts.Title.EndsWith("changing"), "the slime should change without a choice", report);
+                ok &= Expect(run.State == GameState.Choice && p.StageIndex == 0 && run.Hud.Opts.CloseLabel == "Stay Quilven", "Quilven should be able to delay its evolution", report);
+                run.Hud.ChooseCard(0);
                 ok &= Expect(p.Stage == form && p.Elem == form.Elem && p.SecondElem == null && p.StageIndex == 1, form.Name + " should replace its type", report);
                 float bonus;
                 p.ElemBonus.TryGetValue(form.Elem, out bonus);
@@ -1036,11 +1232,29 @@ namespace Swarmfall
                 ok &= Expect(run.State != GameState.Choice || !run.Hud.Opts.Title.EndsWith("changing"), "the slime should only change once", report);
                 ok &= Expect(p.Stage == form, form.Name + " should have no later stage", report);
             }
-            ok &= Expect(seen.Count == 8 && Array.TrueForAll(elems, seen.Contains), "the forms should cover all 8 elements", report);
+            ok &= Expect(seen.Count == 9 && Array.TrueForAll(elems, seen.Contains), "the forms should cover all 9 evolution elements", report);
             // The most common type wins, a tie is random between the tied types, and Basic moves don't count.
             var picker = new Run();
             picker.Start(slime);
             Player pp = picker.Player;
+            ok &= Expect(slime.FormLevel == 25 && Array.TrueForAll(slime.Forms, f => f.Level == 25), "all Quilven forms should unlock at level 25", report);
+            foreach (string elem in Data.Elements.Keys)
+            {
+                int starters = 0;
+                foreach (string id in slime.MovePool) if (Data.Move(id).Elem == elem) starters++;
+                ok &= Expect(starters == 2, "Quilven should have two starter moves for " + elem, report);
+            }
+            ok &= Expect(!Upgrades.CanLearnMove(pp, Data.Move("sun-shot")) && !Upgrades.CanLearnMove(pp, Data.Move("hex-smite")) && !Upgrades.CanLearnMove(pp, Data.Move("mercuric-haze")), "base Quilven should not learn stronger or early signature moves", report);
+            foreach (Stage form in slime.Forms)
+            {
+                picker.Player.Stages = new[] { slime.Stages()[0], form };
+                picker.Player.StageIndex = 1;
+                foreach (MoveDef move in Data.MoveList)
+                    if (Upgrades.CanLearnMove(pp, move)) ok &= Expect(move.Elem == form.Elem, form.Name + " should only learn its own type", report);
+                MoveDef strong = Array.Find(Data.MoveList, d => d.Elem == form.Elem && d.Signature == null && !d.QuilvenLineOnly);
+                ok &= Expect(strong != null && Upgrades.CanLearnMove(pp, strong), form.Name + " should retain access to its type's shared attacks", report);
+            }
+            pp.Stages = slime.Stages(); pp.StageIndex = 0;
             Action<string[]> setMoves = ids => { pp.Moves.Clear(); foreach (string id in ids) pp.Moves.Add(new Move(id, Data.Move(id))); };
             setMoves(new[] { "ember-shot", "flame-claw", "droplet" });
             for (int k = 0; k < 40; k++) ok &= Expect(pp.PickForm().Name == "Bublava", "two flame moves to one tide should give Bublava", report);
@@ -1052,7 +1266,31 @@ namespace Swarmfall
             var any = new HashSet<string>();
             for (int k = 0; k < 120; k++) any.Add(pp.PickForm().Name);
             ok &= Expect(any.Count >= 6, "with only basic moves any form should come up", report);
-            report.AppendLine("--- Slime forms: 8 forms, picked by move types, ties random, one change " + (ok ? "ok" : "FAILED"));
+            var reward = new Run();
+            reward.Start(slime);
+            reward.GodMode = true;
+            Player baseSlime = reward.Player;
+            baseSlime.Level = 49;
+            Choice wait = baseSlime.EvolutionChoice();
+            ok &= Expect(wait != null && baseSlime.StageIndex == 0 && !baseSlime.Moves.Exists(m => m.Id == "mercuric-haze"), "remaining base before level 50 should not award Haze", report);
+            ok &= Expect(baseSlime.EvolutionChoice() == null, "declined form should not repeatedly prompt at same level", report);
+            ok &= Expect(baseSlime.EvolutionChoice(true) != null && baseSlime.StageIndex == 0, "manual evolution should reopen at same level without evolving", report);
+            ok &= Expect(baseSlime.EvolutionOptions().Count == 9, "all nine forms should be available with only Basic moves", report);
+            while (baseSlime.Moves.Count < baseSlime.Stats.MoveSlots) baseSlime.Moves.Add(new Move("screech", Data.Move("screech")));
+            int full = baseSlime.Moves.Count;
+            baseSlime.Level = 50;
+            baseSlime.EvolutionChoice();
+            ok &= Expect(baseSlime.Moves.Count == full + 1 && baseSlime.Moves.FindAll(m => m.Id == "mercuric-haze").Count == 1, "level 50 should grant one Haze even with full slots", report);
+            baseSlime.Level = 51;
+            baseSlime.EvolutionChoice().Cards[0].Run();
+            ok &= Expect(baseSlime.StageIndex == 1 && baseSlime.Moves.FindAll(m => m.Id == "mercuric-haze").Count == 1, "later evolution should retain Haze without duplicates", report);
+            HitOpts all = Moves.HazeEffects(0, 0, 0), none = Moves.HazeEffects(0.25f, 0.25f, 0.25f), mixed = Moves.HazeEffects(0.1f, 0.9f, 0.2f);
+            ok &= Expect(all.Burn > 0 && all.Slow > 0 && all.Stun > 0 && none.Burn == 0 && none.Slow == 0 && none.Stun == 0 && mixed.Burn > 0 && mixed.Slow == 0 && mixed.Stun > 0, "Haze effects should independently use strict 25 percent thresholds", report);
+            var castElems = new HashSet<string>();
+            Move haze = baseSlime.Moves.Find(m => m.Id == "mercuric-haze");
+            for (int k = 0; k < 160; k++) { Moves.Fire(reward, haze); castElems.Add(haze.LastCastElem); }
+            ok &= Expect(castElems.Count == Data.Elements.Count, "Haze should cast all supported random elements", report);
+            report.AppendLine("--- Slime forms: 9 forms, picked by move types, ties random, one change " + (ok ? "ok" : "FAILED"));
             return ok;
         }
 
@@ -1202,7 +1440,7 @@ namespace Swarmfall
             }
             ok &= Expect(c.Caught == 1, "a catch should eventually happen", report);
             ok &= Expect(p.Allies().Count == 1, "the catch should join as an ally", report);
-            ok &= Expect(M.Abs(p.Stats.Armor - armorBefore - 3) < 0.01f, "a stone ally should give +3 armor", report);
+            ok &= Expect(M.Abs(p.Stats.Armor - armorBefore * 1.018f) < 0.01f, "a stone ally should give +1.8% armor", report);
 
             // Fill the slots, then a third catch must offer a replacement.
             p.AddAlly(Data.Enemies[0]);
@@ -1221,7 +1459,7 @@ namespace Swarmfall
             float armorFull = p.Stats.Armor;
             run.Hud.ChooseCard(0);
             ok &= Expect(p.Allies().Count == 2, "replacing should keep 2 allies", report);
-            ok &= Expect(M.Abs(p.Stats.Armor - (armorFull - 3)) < 0.01f, "replacing should remove the old bonus", report);
+            ok &= Expect(M.Abs(p.Stats.Armor - armorFull / 1.018f) < 0.01f, "replacing should remove the old bonus", report);
 
             // A weakened creature that is left alone escapes.
             int caughtBefore = c.Caught;
@@ -1302,6 +1540,27 @@ namespace Swarmfall
         static bool CheckSheets(StringBuilder report)
         {
             bool ok = true;
+            var icons = new Atlas();
+            using (Stream image = SheetStream(16, 16, false)) icons.LoadIcon("test-icon", image, "test-icon.png");
+            byte[] iconPage = icons.Page(0);
+            ok &= Expect(iconPage[(8 * Atlas.Size + 8) * 4] == 255 && iconPage[(8 * Atlas.Size + 8) * 4 + 3] == 255 && iconPage[3] == 0, "object icons should be centered, pixel-scaled and transparent outside their bounds", report);
+            ok &= Expect(!icons.IsDirectional("test-icon"), "object icons must not become creature sheets", report);
+            using (Stream image = SheetStream(64, 64, false)) icons.LoadIcon("detailed-icon", image, "detailed.png");
+            int detailed = icons.Frame("detailed-icon");
+            ok &= Expect(iconPage[(64 + 63 * Atlas.Size + 63) * 4 + 3] == 255 && !icons.IsDirectional("detailed-icon"), "detailed 64px props should retain their full cell without becoming directional", report);
+            var largeChest = new Atlas();
+            using (Stream image = SheetStream(16, 16, false)) largeChest.LoadIcon("chest", image, "chest.png");
+            byte[] chestPage = largeChest.Page(0);
+            ok &= Expect(chestPage[3] == 255 && chestPage[(63 * Atlas.Size + 63) * 4 + 3] == 255, "chest should fill a 64 x 64 cell", report);
+            ok &= Expect(chestPage[((Atlas.LayerSize * Atlas.Size) + 64) * 4 + 3] == 0, "chest outline must not spill into the neighboring icon cell", report);
+            using (Stream bad = SheetStream(32, 32, false)) ok &= Rejects("16 x 16", () => icons.LoadIcon("bad-icon", bad, "bad.png"), report);
+            foreach (string id in new[] { "coin", "gem", "heart", "chest", "cursed" })
+            {
+                using (Stream asset = typeof(Atlas).Assembly.GetManifestResourceStream("icons/" + id + ".png"))
+                    ok &= Expect(asset != null, "standalone build needs embedded object icon " + id, report);
+                icons.AddIcon(id, "coin", 0xffffff, 0xffffff);
+                ok &= Expect(!icons.IsDirectional(id), "dataset object must remain non-directional: " + id, report);
+            }
             int fullW = Atlas.Cell * Atlas.SheetColumns, fullH = Atlas.Cell * Atlas.SheetRows;
             var atlas = new Atlas();
             atlas.AddIcon("disc", "disc", 0xffffff, 0xffffff);
@@ -1677,7 +1936,7 @@ namespace Swarmfall
             }
             if (frames == 44)
             {
-                Partner slime = Array.Find(Data.Partners, p => p.Forms != null);
+                Partner slime = Array.Find(Data.Partners, p => p.Id == "slime-basic");
                 run.Start(slime);
                 run.GodMode = true;
             }
@@ -1947,7 +2206,7 @@ namespace Swarmfall
             {
                 started = true;
                 run.Start(partner);
-                if (partner.Forms != null && stage > 0) run.Player.Stages = new[] { run.Player.Stages[0], partner.Forms[Math.Min(stage, partner.Forms.Length) - 1] };
+                if (partner.Forms != null && stage > 0) { List<Stage> every = partner.AllStages(); run.Player.Stages = new[] { run.Player.Stages[0], every[Math.Min(stage, every.Count - 1)] }; }
                 run.Player.StageIndex = Math.Min(stage, run.Player.Stages.Length - 1);
                 run.Encounters.Items.Clear();
                 run.State = GameState.Choice;

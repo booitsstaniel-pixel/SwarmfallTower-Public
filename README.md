@@ -48,12 +48,18 @@ The first time you play, choose **Chichar** (Volt), **Fugiri** (Tide) or **Toyat
 the only creature unlocked at the start. Every other creature is earned: complete its challenge, then catch it in
 the wild, and it joins your roster for good. The menu shows each creature's challenge and progress.
 
-- **Chichar** evolves into Bijiban at level 10 and Chamzahar (Volt/Venom) at level 22.
+- **Chichar** evolves into Bijiban at level 10 and Chamzahar (Volt/Toxic) at level 22.
 - **Fugiri** evolves into Yugiri, then Yuninjo (Tide/Iron).
 - **Toyat** evolves into Eytetl, then Xutetl (Stone/Bloom).
 - **Furrowkit** evolves into Burrowbat, then Borrog (Flame/Stone).
-- **Quilven**, a Basic-type slime, changes into one of 8 typed forms at level 10, matching the type most of its moves have (a tie is random).
+- **Quilven**, a Basic-type slime, changes into one of 9 typed forms at level 10, matching the type most of its moves have (a tie is random).
 - **Sleach** (Basic/Iron) evolves into Dealeach at level 16, trading Iron for Volt. Only Dealeach can learn Lightning Charge, a dash forward in the direction you face every few seconds.
+- **Guwug**, a clay jar, becomes whatever it trains to be: at level 10 the stat that grew most picks Wuguun, Gushe
+  or Xigu (each gains Toxic), and each grows into Jingu (Spirit), Jiangu (Iron) or Jugu (Stone) at level 22.
+- **Ghost Sprout** (Bloom/Spirit) evolves into Ghost Bell, then Ghost Queen.
+- **Shuma'ko** is a Spirit-type straw spirit.
+- **Bachibebi** grows by eating: a Ramhorn or Shuma'ko caught or beaten as an elite that run makes it Rambachious
+  or Shumobachi, and eating the other makes Rambachi'ko (Flame/Spirit). Your roster keeps the creature it ate.
 - Eight more creatures, met as enemies first, can join the roster too.
 
 ## Modes and difficulty
@@ -61,7 +67,7 @@ the wild, and it joins your roster for good. The menu shows each creature's chal
 - **Classic** is the three-zone climb. **Survival** is one endless map with a boss every 5 minutes; after
   45 minutes the Endless Night makes sure every run ends. Your best time is saved.
 - **Difficulty:** Normal, Hard and Nightmare. Harder settings give more Shards.
-- **Types:** Flame, Tide, Bloom, Volt, Stone, Iron, Venom, Spirit and Basic. Matchups do 2x, half or nothing, and
+- **Types:** Flame, Tide, Bloom, Volt, Stone, Iron, Toxic (formerly Venom), Spirit, Sky and Basic. Matchups do 2x, half or nothing, and
   dual types multiply. Some moves react with each other, such as Tide then Volt for Shock.
 - **Physical and special:** every move is physical or special, whatever its type: strikes, cuts and crushing
   are physical, while energy, elements, sound and curses are special. Might powers physical moves and Focus

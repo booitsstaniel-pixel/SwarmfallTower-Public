@@ -7,7 +7,7 @@ namespace Swarmfall
     sealed class Stats
     {
         // Might and Armor apply to physical moves and hits, Focus and Will to special ones (MoveDef.Special).
-        public float Might = 1, Focus = 1, Will, Haste = 1, Area = 1, Duration = 1, Speed = 8, MaxHp = 100, Regen, Armor, Magnet = 4.5f, Crit = 0.05f, XpGain = 1, Luck;
+        public float Might = 60, Focus = 60, Will = 45, Haste = 1, Area = 1, Duration = 1, Speed = 8, MaxHp = 100, Regen, Armor = 45, Magnet = 4.5f, Crit = 0.05f, XpGain = 1, Luck;
         public int MoveSlots = 3, VitaminSlots = 3, CardOptions = 3;
         public float JumpHeight = 1, ExtraJumps, ExtraShots, CritDmg = 2, Lifesteal, Thorns, GoldGain = 1, Revives, UltRate = 1, MoveCap;
 
@@ -167,6 +167,9 @@ namespace Swarmfall
             Hp = Stats.MaxHp;
             Moves.Add(new Move(partner.Move, Data.Move(partner.Move)));
             ApplyUpgrades();
+            startMight = Stats.Might;
+            startFocus = Stats.Focus;
+            startArmor = Stats.Armor;
         }
 
         // Lab upgrades take effect at the start of each run.
@@ -201,6 +204,9 @@ namespace Swarmfall
             FacingX = nx;
             FacingZ = nz;
         }
+
+        // The attacker's half of the damage formula for an attack of this power, at your level.
+        public float Attack(float power, bool special) { return Data.Attack(Level, power, Stats.Power(special)); }
 
         public void AddStat(string stat, bool mul, float amount)
         {
@@ -269,15 +275,146 @@ namespace Swarmfall
             else AddStat(b.Stat, false, -b.Value);
         }
 
-        public bool CanEvolve { get { return StageIndex + 1 < Stages.Length && Level >= Stages[StageIndex + 1].Level; } }
+        // A stage that consumes an ally is offered as a choice instead (ConsumeChoice).
+        public bool CanEvolve { get { return StageIndex + 1 < Stages.Length && Level >= Stages[StageIndex + 1].Level && Stages[StageIndex + 1].Consumes == null; } }
 
         // A creature with forms changes into one picked from its moves instead of following a fixed line.
-        public bool NeedsForm { get { return Partner.Forms != null && StageIndex == 0 && Level >= Partner.FormLevel; } }
+        public bool NeedsForm { get { return Partner.Forms != null && Partner.Forms[0].Consumes == null && StageIndex == 0 && Level >= Partner.FormLevel; } }
+
+        float startMight, startFocus, startArmor;
+        string consumeOffered;
+
+        // Elite Ramhorns and Shuma'kos beaten this run that a Bachi creature can still eat, by enemy ID.
+        public readonly Dictionary<string, int> Meals = new Dictionary<string, int>();
+
+        Drone AllyWithId(string id) { return Drones.Find(d => d.IsAlly && d.FrameId == id); }
+        bool HasMeal(string id) { return Meals.ContainsKey(id) && Meals[id] > 0; }
+        bool CanEat(string id) { return HasMeal(id) || AllyWithId(id) != null; }
+
+        // True if this creature's line evolves by eating that kind of creature.
+        public bool Eats(string id) { return Partner.AllStages().Exists(s => s.Consumes == id); }
+
+        // Evolutions that eat a creature and can happen now: at stage 0 the forms, later the next stage.
+        List<Stage> ConsumeOptions()
+        {
+            var options = new List<Stage>();
+            if (StageIndex == 0 && Partner.Forms != null && Partner.Forms[0].Consumes != null)
+            {
+                if (Level >= Partner.FormLevel) foreach (Stage f in Partner.Forms) if (CanEat(f.Consumes)) options.Add(f);
+            }
+            else if (StageIndex + 1 < Stages.Length)
+            {
+                Stage next = Stages[StageIndex + 1];
+                if (next.Consumes != null && Level >= next.Level && CanEat(next.Consumes)) options.Add(next);
+            }
+            return options;
+        }
+
+        // Asks once per level and set of food, so "Not now" isn't asked again straight away.
+        public Choice ConsumeChoice()
+        {
+            List<Stage> options = ConsumeOptions();
+            if (options.Count == 0) return null;
+            var food = new List<string>(Allies().ConvertAll(d => d.FrameId));
+            foreach (var m in Meals) food.Add(m.Key + "x" + m.Value);
+            string key = Level + ":" + string.Join(",", food.ToArray());
+            if (key == consumeOffered) return null;
+            consumeOffered = key;
+            var cards = new List<Card>();
+            foreach (Stage option in options)
+            {
+                Stage chosen = option;
+                string name = Data.WildDef(chosen.Consumes).Name;
+                string what = HasMeal(chosen.Consumes) ? "the " + name + " you beat" : "your " + name + " ally";
+                cards.Add(new Card { Key = "consume:" + chosen.Id, Title = chosen.Name, Tag = "Eats " + what, Color = Data.ElemColor(chosen.AddElem ?? chosen.Elem), Desc = chosen.Gain + ".", Run = () => Consume(chosen) });
+            }
+            return new Choice { Title = Stage.Name + " can evolve", Sub = "It eats a creature you caught or beat this run. Your roster keeps it.", Cards = cards, CloseLabel = "Not now" };
+        }
+
+        // A beaten elite is eaten first, so you keep your ally if you can.
+        public void Consume(Stage stage)
+        {
+            string id = stage.Consumes;
+            string name = Data.WildDef(id).Name;
+            if (HasMeal(id)) Meals[id]--;
+            else
+            {
+                Drone ally = AllyWithId(id);
+                if (ally == null) return;
+                RemoveAlly(ally);
+            }
+            run.RunNews.Add(Stage.Name + " ate a " + name);
+            if (StageIndex == 0 && Partner.Forms != null) TakeForm(stage);
+            else Evolve();
+        }
+        // How much a branch's stat has grown this run, in level-up picks: Power Band (+1.2% Might), Focus Gem
+        // (+1.2% Focus) or Plate Shell (+0.8% Armor) is one.
+        float Growth(string stat)
+        {
+            switch (stat)
+            {
+                case "might": return (Stats.Might / startMight - 1) / 0.012f;
+                case "focus": return (Stats.Focus / startFocus - 1) / 0.012f;
+                case "armor": return (Stats.Armor / startArmor - 1) / 0.008f;
+                default: throw new ArgumentException(stat);
+            }
+        }
+
+        // The branch whose stat grew most since the run started (the stats use different units). A tie is random.
+        Stage PickBranch()
+        {
+            float best = float.MinValue;
+            foreach (Stage f in Partner.Forms) best = Math.Max(best, Growth(f.Trigger));
+            var tied = new List<Stage>();
+            foreach (Stage f in Partner.Forms) if (Growth(f.Trigger) >= best - 0.001f) tied.Add(f);
+            return tied[M.RangeInt(0, tied.Count)];
+        }
 
         public void TakeForm(Stage form)
         {
-            Stages = new[] { Stages[0], form };
+            var path = new List<Stage> { Stages[0], form };
+            path.AddRange(form.Next);
+            Stages = path.ToArray();
             Evolve();
+        }
+
+        string evolutionOffered;
+        bool mercuricHazeLearned;
+        public List<Stage> EvolutionOptions()
+        {
+            var options = ConsumeOptions();
+            if (CanEvolve) options.Add(Stages[StageIndex + 1]);
+            if (NeedsForm) options.AddRange(EligibleForms());
+            return options;
+        }
+
+        public Choice EvolutionChoice(bool manual = false)
+        {
+            if (Partner.Id == "slime-basic" && StageIndex == 0 && Level >= 50 && !mercuricHazeLearned)
+            {
+                mercuricHazeLearned = true;
+                Moves.Add(new Move("mercuric-haze", Data.Move("mercuric-haze")));
+                run.RunNews.Add("Quilven learned Mercuric Haze at level " + Level);
+                run.Hud.Toast("Quilven learned Mercuric Haze!");
+            }
+            List<Stage> options = EvolutionOptions();
+            if (options.Count == 0) return null;
+            string key = Level + ":" + Stage.Id + ":" + string.Join(",", options.ConvertAll(s => s.Id).ToArray());
+            if (!manual && evolutionOffered == key) return null;
+            evolutionOffered = key;
+            var cards = new List<Card>();
+            foreach (Stage option in options)
+            {
+                Stage chosen = option;
+                string cost = chosen.Consumes == null ? "" : " Eats " + Data.WildDef(chosen.Consumes).Name + ".";
+                cards.Add(new Card { Key = "evolve:" + chosen.Id, Title = chosen.Name, Tag = "Evolve" + cost, Color = Data.ElemColor(chosen.AddElem ?? chosen.Elem ?? Elem), Desc = chosen.Gain + cost, Run = () => {
+                    if (!EvolutionOptions().Contains(chosen)) return;
+                    if (chosen.Consumes != null) Consume(chosen);
+                    else if (StageIndex == 0 && Partner.Forms != null) TakeForm(chosen);
+                    else Evolve();
+                } });
+            }
+            return new Choice { Title = Stage.Name + " can evolve", Sub = Partner.Id == "slime-basic" && StageIndex == 0 && !mercuricHazeLearned ? "Stay Quilven until level 50 to learn Mercuric Haze. You can evolve later from Pause." : "Choose an eligible evolution, or stay unchanged. Reopen from Pause at any time.", CloseLabel = options[0].Consumes != null ? "Not now" : "Stay " + Stage.Name, Cards = cards };
         }
 
         // The form follows the type that appears most among your current moves (user, 2026-11-09). A tie is
@@ -285,6 +422,17 @@ namespace Swarmfall
         // moves at all any form can come up.
         public Stage PickForm()
         {
+            return M.Pick(EligibleForms());
+        }
+
+        List<Stage> EligibleForms()
+        {
+            if (Partner.Forms[0].Trigger != null)
+            {
+                float best = float.MinValue;
+                foreach (Stage f in Partner.Forms) best = Math.Max(best, Growth(f.Trigger));
+                return new List<Stage>(Array.FindAll(Partner.Forms, f => Growth(f.Trigger) >= best - 0.001f));
+            }
             var counts = new Dictionary<string, int>();
             foreach (Move m in Moves)
             {
@@ -295,7 +443,7 @@ namespace Swarmfall
             foreach (int n in counts.Values) most = Math.Max(most, n);
             var tied = new List<Stage>();
             foreach (Stage f in Partner.Forms) if (most == 0 || (counts.ContainsKey(f.Elem) && counts[f.Elem] == most)) tied.Add(f);
-            return tied[M.RangeInt(0, tied.Count)];
+            return tied;
         }
 
         public void Evolve()
@@ -319,7 +467,7 @@ namespace Swarmfall
             uint color = Data.ElemColor(Elem);
             run.Vfx.RingFx(X, Y, Z, 11, 0xffffff, 0.7f, 0.1f);
             run.Vfx.Burst(X, Y + 1.5f, Z, color, 40, 9, 0.45f, 0.7f);
-            run.Blast(X, Y, Z, 9, (30 + Level * 2) * Stats.Focus, Elem, color, 14, new Status(0, 0, 0.8f), 0, SecondElem);
+            run.Blast(X, Y, Z, 9, Attack(30, true), Elem, color, 14, new Status(0, 0, 0.8f), 0, SecondElem, true);
             run.Hud.Banner(from + " evolved into " + next.Name + "!", next.Gain);
             run.Audio.LevelUp();
             run.Freeze(0.2f);
@@ -368,7 +516,7 @@ namespace Swarmfall
                 s.Vy = (enemies.Y[i] + enemies.Hgt[i] * 0.55f - d.Y) / flight;
                 s.Vz = dz / dist * 24;
                 s.Life = 1.2f;
-                s.Dmg = (d.IsAlly ? 14 + Level * 1.6f : 22 + Level * 2.5f) * Stats.Might;
+                s.Dmg = Attack(d.IsAlly ? 14 : 22, false);
                 s.Elem = d.Elem;
                 s.Color = Data.ElemColor(d.Elem);
             }
@@ -410,7 +558,7 @@ namespace Swarmfall
             Hp = Stats.MaxHp * 0.6f;
             Iframes = 2.5f;
             run.Vfx.RingFx(X, Y, Z, 12, 0xffffff, 0.7f, 0.1f);
-            run.Blast(X, Y, Z, 10, 60 * Stats.Focus, Elem, 0xffffff, 14, new Status(0, 0, 1), 0, SecondElem);
+            run.Blast(X, Y, Z, 10, Attack(60, true), Elem, 0xffffff, 14, new Status(0, 0, 1), 0, SecondElem, true);
             run.Hud.Banner("Second Heart", "You got back up");
             return true;
         }
@@ -418,8 +566,8 @@ namespace Swarmfall
         float lastImmune = -1;
         public float LastHit;
         const float SecondTypeBonus = 0.25f;
-        // Physical hits are reduced by Armor, special hits by Will.
-        public bool Hurt(float amount, bool special = false)
+        // amount is final damage; enemy attacks already went through the damage formula against your Armor or Will.
+        public bool Hurt(float amount)
         {
             if (IsDead || Iframes > 0 || run.GodMode) return false;
             // Zero means the attacker's type can't touch this one.
@@ -432,7 +580,7 @@ namespace Swarmfall
                 }
                 return false;
             }
-            float dmg = M.Max(1, amount - Stats.Guard(special));
+            float dmg = M.Max(1, amount);
             LastHit = amount;
             Hp -= dmg;
             Iframes = HurtIframes;
@@ -625,14 +773,15 @@ namespace Swarmfall
             int boots = ItemCount("iron-boots");
             if (boots > 0 && fall > 1)
             {
-                float bootDmg = (10 + Stats.Armor * 2.5f) * boots * Stats.Might;
-                run.Blast(X, Y, Z, 3 + Stats.Armor * 0.12f, bootDmg, "stone", 0xc9a06a, 6, default(Status), 0);
+                // The shockwave hits with your Armor in place of Might.
+                float bootDmg = Data.Attack(Level, 12 * boots, Stats.Armor);
+                run.Blast(X, Y, Z, 3 + Stats.Armor * 0.02f, bootDmg, "stone", 0xc9a06a, 6, default(Status), 0);
             }
             if (!Diving) return;
             Diving = false;
             // The slam scales with how far you fell.
             float r = M.Min(9, 3.2f + fall * 0.4f) * Stats.Area;
-            float dmg = (14 + fall * 3.5f) * Stats.Might;
+            float dmg = Attack(14 + fall * 3.5f, false);
             run.Blast(X, Y, Z, r, dmg, Elem, Data.ElemColor(Elem), 9, new Status(0, 0, 0.35f), 0, SecondElem);
             run.Audio.Boom(0.8f);
             Iframes = M.Max(Iframes, 0.25f);
@@ -645,7 +794,7 @@ namespace Swarmfall
             run.Profile.Add("ultimates");
             if (ItemCount("rally-bell") > 0) foreach (Move m in Moves) m.CdLeft = 0;
             uint color = Data.ElemColor(Elem);
-            float dmg = 60 * Stats.Focus * (1 + Level * 0.12f) * (1 + StageIndex * 0.5f);
+            float dmg = Attack(60 * (1 + StageIndex * 0.5f), true);
             Iframes = 1.5f;
             run.Vfx.RingFx(X, Y, Z, 16, 0xffffff, 0.6f, 0.08f);
             for (int k = 0; k < 3; k++)

@@ -213,6 +213,7 @@ namespace Swarmfall
                 var audio = new Audio();
                 // Test scripts get a throwaway profile, so they can never change the player's real save.
                 bool scripted = Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
+                if (!scripted) Music.Shared.Start();
                 Profile profile = scripted ? Profile.InMemory() : Profile.Load(Arg(args, "--save") ?? Profile.DefaultPath());
                 // Other scripts skip the first-launch window and can show any starter.
                 if (scripted && Arg(args, "--starter-shots") == null)
@@ -227,6 +228,7 @@ namespace Swarmfall
                     PlayOnce(window, args, profile);
                 } while (Restart && !window.Closed_);
                 audio.Dispose();
+                Music.Shared.Dispose();
             }
         }
 

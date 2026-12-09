@@ -22,6 +22,7 @@ namespace Swarmfall
         const float DifficultyRampTime = 90, OpeningCapGrowth = 0.5f;
         const int OpeningCap = 30;
         const int GuardianShards = 15, FinalBossShards = 40;
+        const float FoodEliteChance = 0.4f;
         const float SurvivalBossEvery = 300, SurvivalChestEvery = 75, EndlessNight = 2700, NightDrain = 0.02f;
 
         readonly Run run;
@@ -128,6 +129,10 @@ namespace Swarmfall
         void SpawnElite()
         {
             EnemyDef def = M.Pick(Cards());
+            // While you play a Bachi creature, some elites are the Ramhorn or Shuma'ko it needs to eat.
+            var food = new List<EnemyDef>();
+            foreach (Stage s in run.Player.Partner.AllStages()) if (s.Consumes != null && !food.Exists(f => f.Id == s.Consumes)) food.Add(Data.WildDef(s.Consumes));
+            if (food.Count > 0 && M.Rand() < FoodEliteChance) def = M.Pick(food);
             float sx, sz;
             RingPoint(out sx, out sz);
             run.Enemies.Spawn(def.Id, sx, sz, HpMult, DmgMult, Flag.Elite);

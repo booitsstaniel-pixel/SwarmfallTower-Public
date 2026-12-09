@@ -17,6 +17,7 @@ namespace Swarmfall
         public float CdLeft = 0.3f, MaxCd, T, Tick;
         public MoveMods Mods = new MoveMods();
         public Move[] Parts;
+        public string LastCastElem;
 
         public Move(string id, MoveDef def, MoveMods mods = null)
         {
@@ -37,6 +38,7 @@ namespace Swarmfall
     {
         public float X, Y, Z, R, Left, Tick, Every, Dmg, Pull;
         public string Elem;
+        public bool Special;
         public uint Color;
     }
 
@@ -103,7 +105,7 @@ namespace Swarmfall
             Player p = run.Player;
             float bonus;
             p.ElemBonus.TryGetValue(m.Def.Elem, out bonus);
-            return m.Def.Dmg * (1 + 0.143f * (m.Level - 1)) * m.Mods.Dmg * p.Stats.Power(m.Def.Special) * (1 + bonus);
+            return p.Attack(m.Def.Dmg * (1 + 0.143f * (m.Level - 1)) * m.Mods.Dmg * (1 + bonus), m.Def.Special);
         }
         static int CountOf(Run run, Move m) { return m.Def.Count + m.Mods.Count + (int)run.Player.Stats.ExtraShots; }
         static float RadiusOf(Run run, Move m) { return m.Def.Radius * m.Mods.Area * run.Player.Stats.Area; }
@@ -138,6 +140,7 @@ namespace Swarmfall
             s.Life = m.Def.Range / speed * 1.25f;
             s.Dmg = DamageOf(run, m);
             s.Elem = m.Def.Elem;
+            s.Special = m.Def.Special;
             s.Color = ColorOf(m);
             s.Pierce = m.Def.Pierce + m.Mods.Pierce;
             s.St = m.Def.St;
@@ -147,6 +150,14 @@ namespace Swarmfall
 
         public static bool Fire(Run run, Move m)
         {
+            bool fired = FireKind(run, m);
+            if (fired && m.Def.Recoil > 0 && !run.Player.IsDead) run.Player.Hp = M.Max(1, run.Player.Hp - run.Player.Stats.MaxHp * m.Def.Recoil);
+            return fired;
+        }
+
+        static bool FireKind(Run run, Move m)
+        {
+            if (m.Id == "mercuric-haze") return FireMercuricHaze(run, m);
             switch (m.Def.Kind)
             {
                 case Kind.Fusion: return FireFusion(run, m);
@@ -163,6 +174,40 @@ namespace Swarmfall
                 case Kind.Charge: return FireCharge(run, m);
                 default: return false;
             }
+        }
+
+        internal static HitOpts HazeEffects(float burn, float slow, float stun)
+        {
+            return new HitOpts { Burn = burn < 0.25f ? 4 : 0, Slow = slow < 0.25f ? 3 : 0, Stun = stun < 0.25f ? 0.8f : 0, Special = true, NoAutomaticWet = true };
+        }
+
+        static bool FireMercuricHaze(Run run, Move m)
+        {
+            var elements = new List<string>(Data.Elements.Keys);
+            string elem = M.Pick(elements);
+            m.LastCastElem = elem;
+            Player p = run.Player;
+            float r = RadiusOf(run, m), bonus;
+            p.ElemBonus.TryGetValue(elem, out bonus);
+            float dmg = p.Attack(m.Def.Dmg * (1 + 0.143f * (m.Level - 1)) * m.Mods.Dmg * (1 + bonus), true);
+            run.Enemies.Query(p.X, p.Z, r, i =>
+            {
+                bool immune = run.Enemies.TypeMultiplier(i, elem) == 0;
+                HitOpts opts = HazeEffects(M.Rand(), M.Rand(), M.Rand());
+                bool wet = M.Rand() < 0.25f;
+                opts.CritBonus = m.Mods.Crit;
+                run.DamageEnemy(i, dmg, elem, opts);
+                if (!immune && !run.Enemies.Dead[i] && (run.Enemies.Flags[i] & Flag.Downed) == 0 && wet)
+                    run.Enemies.WetT[i] = M.Max(run.Enemies.WetT[i], 4);
+            });
+            const uint red = 0xc73542;
+            for (int k = 0; k < 180; k++)
+            {
+                float a = M.Range(0, M.Tau), d = M.Sqrt(M.Rand()) * r;
+                run.Vfx.Norm.Spawn(p.X + M.Cos(a) * d, p.Y + M.Range(0.2f, 1.7f), p.Z + M.Sin(a) * d, M.Cos(a) * 0.5f, 0.4f, M.Sin(a) * 0.5f, 1.2f, 0.55f, 0.9f, red, 0, 0, 0.12f);
+            }
+            run.Audio.Shoot();
+            return true;
         }
 
         // A fusion fires each of its parts as a small move that shares the parent's level and upgrades.
@@ -266,7 +311,7 @@ namespace Swarmfall
             float r = RadiusOf(run, m);
             if (Aim(run, m.Def.Elem, r + 1) == null) return false;
             Player p = run.Player;
-            run.Blast(p.X, p.Y, p.Z, r, DamageOf(run, m), m.Def.Elem, ColorOf(m), m.Def.Knock > 0 ? m.Def.Knock : 3, m.Def.St, m.Mods.Crit);
+            run.Blast(p.X, p.Y, p.Z, r, DamageOf(run, m), m.Def.Elem, ColorOf(m), m.Def.Knock > 0 ? m.Def.Knock : 3, m.Def.St, m.Mods.Crit, null, m.Def.Special);
             return true;
         }
 
@@ -285,7 +330,7 @@ namespace Swarmfall
                 float dz = e.Z[i] - p.Z;
                 float d = M.Hypot(dx, dz);
                 if (d < 0.001f) d = 0.001f;
-                if ((dx * t.Nx + dz * t.Nz) / d >= cosArc) run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, dx / d * 4, dz / d * 4, m.Mods.Crit));
+                if ((dx * t.Nx + dz * t.Nz) / d >= cosArc) run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, dx / d * 4, dz / d * 4, m.Mods.Crit, m.Def.Special));
             });
             float baseA = M.Atan2(t.Nz, t.Nx);
             for (int k = 0; k < 36; k++)
@@ -313,7 +358,7 @@ namespace Swarmfall
                 float dz = e.Z[i] - p.Z;
                 float along = dx * t.Nx + dz * t.Nz;
                 float side = M.Abs(dx * t.Nz - dz * t.Nx);
-                if (along > 0 && along < len && side < width + e.Radius[i]) run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, t.Nx * 2, t.Nz * 2, m.Mods.Crit));
+                if (along > 0 && along < len && side < width + e.Radius[i]) run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, t.Nx * 2, t.Nz * 2, m.Mods.Crit, m.Def.Special));
             });
             run.Vfx.BeamFx(p.X, p.Y + 1, p.Z, p.X + t.Nx * len, p.Y + 1, p.Z + t.Nz * len, ColorOf(m), width * 0.55f, 0.18f);
             run.Audio.Zap();
@@ -340,7 +385,7 @@ namespace Swarmfall
                 float dz = e.Z[i] - p.Z;
                 float along = dx * t.Nx + dz * t.Nz;
                 float side = M.Abs(dx * t.Nz - dz * t.Nx);
-                if (along > -1 && along < len && side < width + e.Radius[i]) run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, t.Nx * m.Def.Knock, t.Nz * m.Def.Knock, m.Mods.Crit));
+                if (along > -1 && along < len && side < width + e.Radius[i]) run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, t.Nx * m.Def.Knock, t.Nz * m.Def.Knock, m.Mods.Crit, m.Def.Special));
             });
             p.Dash(t.Nx, t.Nz, len, m.Def.Speed);
             run.Vfx.BeamFx(p.X, p.Y + 0.8f, p.Z, p.X + t.Nx * len, p.Y + 0.8f, p.Z + t.Nz * len, ColorOf(m), width * 0.45f, 0.22f);
@@ -406,7 +451,7 @@ namespace Swarmfall
                 run.After(0.35f, () =>
                 {
                     run.Vfx.BeamFx(x, y + 26, z, x, y, z, color, 0.8f, 0.2f);
-                    run.Blast(x, y, z, r, dmg, m.Def.Elem, color, 2, m.Def.St, m.Mods.Crit);
+                    run.Blast(x, y, z, r, dmg, m.Def.Elem, color, 2, m.Def.St, m.Mods.Crit, null, m.Def.Special);
                 });
             }
             return true;
@@ -420,7 +465,7 @@ namespace Swarmfall
             float x = e.X[t.I], z = e.Z[t.I];
             float y = run.Terrain.HeightAt(x, z);
             float r = RadiusOf(run, m);
-            run.Zones.Add(new Zone { X = x, Z = z, Y = y, R = r, Left = m.Def.Dur * m.Mods.Dur * run.Player.Stats.Duration, Every = 0.35f, Dmg = DamageOf(run, m), Elem = m.Def.Elem, Color = ColorOf(m), Pull = 11 });
+            run.Zones.Add(new Zone { X = x, Z = z, Y = y, R = r, Left = m.Def.Dur * m.Mods.Dur * run.Player.Stats.Duration, Every = 0.35f, Dmg = DamageOf(run, m), Elem = m.Def.Elem, Special = m.Def.Special, Color = ColorOf(m), Pull = 11 });
             run.Vfx.RingFx(x, y, z, r, ColorOf(m), 0.4f);
             return true;
         }
@@ -450,7 +495,7 @@ namespace Swarmfall
                     float dz = e.Z[i] - p.Z;
                     float d = M.Hypot(dx, dz);
                     if (d < 0.001f) d = 0.001f;
-                    run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, dx / d * 5, dz / d * 5, m.Mods.Crit));
+                    run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, dx / d * 5, dz / d * 5, m.Mods.Crit, m.Def.Special));
                 });
             }
         }
@@ -471,7 +516,7 @@ namespace Swarmfall
             m.Tick = m.Def.Cd * m.Mods.Cd / p.Stats.Haste;
             run.Vfx.RingFx(p.X, p.Y, p.Z, r, ColorOf(m), m.Def.Cd, 0.04f);
             float dmg = DamageOf(run, m);
-            e.Query(p.X, p.Z, r, i => run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, 0, 0, m.Mods.Crit)));
+            e.Query(p.X, p.Z, r, i => run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, 0, 0, m.Mods.Crit, m.Def.Special)));
         }
 
         public static void Update(Run run, float dt)
@@ -521,7 +566,7 @@ namespace Swarmfall
                         e.X[i] += dx / d * pull;
                         e.Z[i] += dz / d * pull;
                     }
-                    if (doTick) run.DamageEnemy(i, z.Dmg, z.Elem, default(HitOpts));
+                    if (doTick) run.DamageEnemy(i, z.Dmg, z.Elem, new HitOpts { Special = z.Special });
                 });
                 float swirl = z.Left * 7;
                 for (int s = 0; s < 3; s++)
@@ -563,7 +608,7 @@ namespace Swarmfall
             public Action<MoveMods, float> Apply;
         }
 
-        static string Pct(float v) { return Math.Round(v * 100) + "%"; }
+        static string Pct(float v) { return (v < 0.1f ? Math.Round(v * 100, 1) : Math.Round(v * 100)) + "%"; }
 
         // Rolled strength runs from common to legendary.
         static readonly Dictionary<string, ModDef> Mods = new Dictionary<string, ModDef>
@@ -680,6 +725,16 @@ namespace Swarmfall
             };
         }
 
+        public static bool CanLearnMove(Player player, MoveDef d)
+        {
+            if (d.LearnLevel > player.Level || (d.Signature != null && d.Signature != player.Stage.Id)) return false;
+            if (d.QuilvenLineOnly && player.Partner.Id != "slime-basic") return false;
+            if (player.StageIndex == 0 && player.Partner.MovePool != null)
+                return Array.IndexOf(player.Partner.MovePool, d.Id) >= 0 || d.Signature == player.Stage.Id;
+            if (player.Stage.MoveElements != null) return Array.IndexOf(player.Stage.MoveElements, d.Elem) >= 0;
+            return true;
+        }
+
         // Different offers each time: move upgrades, new moves and vitamins.
         public static List<Card> RollLevelCards(Player player)
         {
@@ -692,7 +747,7 @@ namespace Swarmfall
             {
                 foreach (MoveDef d in Data.MoveList)
                 {
-                    if ((d.Signature != null && d.Signature != player.Stage.Id) || player.Fused.Contains(d.Id) || banned.Contains("new:" + d.Id)) continue;
+                    if (!CanLearnMove(player, d) || player.Fused.Contains(d.Id) || banned.Contains("new:" + d.Id)) continue;
                     if (player.Moves.Exists(m => m.Id == d.Id)) continue;
                     learnable.Add(d.Id);
                 }

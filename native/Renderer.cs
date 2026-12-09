@@ -1,4 +1,7 @@
 using System;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace Swarmfall
@@ -94,6 +97,18 @@ namespace Swarmfall
         int shotFrame, chestFrame, cursedFrame;
         readonly int discFrame, gemFrame, coinFrame, heartFrame, portalFrame, tradeFrame, riskFrame, chargeFrame, podFrame, machineFrame, fossilFrame, stoneFrame, merchantFrame, droneFrame;
         readonly int[] enemyFrames;
+        readonly uint greedTexture;
+        readonly Batch greedSprites = new Batch(64), greedGhosts = new Batch(64);
+        readonly uint digTexture;
+        readonly Batch digSprites = new Batch(64), digGhosts = new Batch(64);
+        readonly uint podTexture;
+        readonly Batch podSprites = new Batch(64), podGhosts = new Batch(64);
+        readonly uint merchantTexture;
+        readonly Batch merchantSprites = new Batch(64), merchantGhosts = new Batch(64);
+        readonly uint chargeTexture;
+        readonly Batch chargeStones = new Batch(64), chargeBubble = new Batch(2400);
+        readonly uint chargeMarkerTexture, chargeGlowTexture;
+        readonly Batch chargeMarkers = new Batch(64), chargeMarkerGhosts = new Batch(64), chargeGlow = new Batch(64);
 
         public Renderer(Run run)
         {
@@ -126,6 +141,13 @@ namespace Swarmfall
             portalFrame = a.Frame("portal");
             tradeFrame = a.Frame("altarTrade");
             riskFrame = a.Frame("altarRisk");
+            greedTexture = LoadPropTexture("altarRiskDetail");
+            digTexture = LoadPropTexture("digSiteDetail");
+            podTexture = LoadPropTexture("podDetail");
+            merchantTexture = LoadPropTexture("boarderMerchantDetail");
+            chargeTexture = LoadPropTexture("chargeCircleDetail");
+            chargeMarkerTexture = LoadPropTexture("chargeMarkerDetail");
+            chargeGlowTexture = LoadPropTexture("chargeCircleDetail", true);
             chargeFrame = a.Frame("altarCharge");
             podFrame = a.Frame("pod");
             machineFrame = a.Frame("machine");
@@ -135,6 +157,26 @@ namespace Swarmfall
             droneFrame = a.Frame("drone");
             enemyFrames = new int[run.Enemies.Kinds.Count];
             for (int i = 0; i < enemyFrames.Length; i++) enemyFrames[i] = a.Frame(run.Enemies.Kinds[i].Id);
+        }
+
+        static uint LoadPropTexture(string id, bool goldOnly = false)
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "icons", id + ".png");
+            using (Stream data = File.Exists(path) ? File.OpenRead(path) : Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/" + id + ".png"))
+            {
+                if (data == null) return 0;
+                using (var image = new Bitmap(data))
+                {
+                    byte[] rgba = new byte[image.Width * image.Height * 4];
+                    for (int y = 0; y < image.Height; y++) for (int x = 0; x < image.Width; x++)
+                    {
+                        Color c = image.GetPixel(x, y); int i = (y * image.Width + x) * 4;
+                        rgba[i] = c.R; rgba[i + 1] = c.G; rgba[i + 2] = c.B; rgba[i + 3] = c.A;
+                        if (goldOnly && !(c.R > c.G * 1.1f && c.G > c.B * 1.35f)) rgba[i + 3] = 0;
+                    }
+                    return UploadTexture(rgba, image.Width, image.Height, Gl.NEAREST, Gl.CLAMP);
+                }
+            }
         }
 
         public uint TextureOf(int frame) { return atlasTextures[Atlas.PageOf(frame)]; }
@@ -420,7 +462,8 @@ namespace Swarmfall
         void Billboard(Batch batch, float x, float y, float z, float w, float h, int frame, int layerX, int layerY, bool flip, float r, float g, float b, float a)
         {
             float u0, v0, u1, v1;
-            CellUvs(frame, layerX, layerY, flip, out u0, out v0, out u1, out v1);
+            if (frame < 0) { u0 = v0 = 0; u1 = v1 = 1; }
+            else CellUvs(frame, layerX, layerY, flip, out u0, out v0, out u1, out v1);
             float hx = rightX * w * 0.5f, hy = rightY * w * 0.5f, hz = rightZ * w * 0.5f;
             float tx = upX * h, ty = upY * h, tz = upZ * h;
             batch.Quad(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz, x + hx + tx, y + hy + ty, z + hz + tz, x - hx + tx, y - hy + ty, z - hz + tz, u0, v0, u1, v1, r, g, b, a);
@@ -498,6 +541,7 @@ namespace Swarmfall
             foreach (Encounter o in run.Encounters.Items)
             {
                 if (o.Used) continue;
+                if (o.Type == EncKind.Charge && chargeTexture != 0) { CollectChargeCircle(o); continue; }
                 int frame;
                 float size = 2.4f;
                 switch (o.Type)
@@ -507,14 +551,22 @@ namespace Swarmfall
                     case EncKind.TradeAltar: frame = tradeFrame; size = 3.2f; break;
                     case EncKind.Risk: frame = riskFrame; size = 3.2f; break;
                     case EncKind.Charge: frame = chargeFrame; size = 3.2f; break;
-                    case EncKind.Fossil: frame = fossilFrame; size = 2.8f; break;
+                    case EncKind.Fossil: frame = fossilFrame; size = 4.2f; break;
                     case EncKind.Pod: frame = podFrame; size = 1.7f; break;
-                    case EncKind.Merchant: frame = run.Atlas.CreatureFrame(merchantFrame, 0, -1, run.Time * 3.3f, true, false, out unusedFlip); size = 2.6f; break;
+                    case EncKind.Merchant: frame = run.Atlas.CreatureFrame(merchantFrame, 0, -1, run.Time * 3.3f, true, false, out unusedFlip); size = merchantTexture != 0 ? 4.2f : 2.6f; break;
                     case EncKind.Machine: frame = machineFrame; size = 3.4f; break;
                     default: frame = stoneFrame; size = 4.4f; break;
                 }
                 // Anything standing between the camera and the player turns see-through.
-                if (BlocksView(o.X, o.Z, size)) Billboard(ghosts[Atlas.PageOf(frame)], o.X, o.Y - size * 0.1f, o.Z, size, size, frame, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, GhostAlpha);
+                if (o.Type == EncKind.Merchant && merchantTexture != 0)
+                    Billboard(BlocksView(o.X, o.Z, size) ? merchantGhosts : merchantSprites, o.X, o.Y - size * 0.1f, o.Z, size, size, -1, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, BlocksView(o.X, o.Z, size) ? GhostAlpha : 1);
+                else if (o.Type == EncKind.Pod && podTexture != 0)
+                    Billboard(BlocksView(o.X, o.Z, size) ? podGhosts : podSprites, o.X, o.Y - size * 0.1f, o.Z, size, size, -1, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, BlocksView(o.X, o.Z, size) ? GhostAlpha : 1);
+                else if (o.Type == EncKind.Fossil && digTexture != 0)
+                    Billboard(BlocksView(o.X, o.Z, size) ? digGhosts : digSprites, o.X, o.Y - size * 0.1f, o.Z, size, size, -1, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, BlocksView(o.X, o.Z, size) ? GhostAlpha : 1);
+                else if (o.Type == EncKind.Risk && greedTexture != 0)
+                    Billboard(BlocksView(o.X, o.Z, size) ? greedGhosts : greedSprites, o.X, o.Y - size * 0.1f, o.Z, size, size, -1, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, BlocksView(o.X, o.Z, size) ? GhostAlpha : 1);
+                else if (BlocksView(o.X, o.Z, size)) Billboard(ghosts[Atlas.PageOf(frame)], o.X, o.Y - size * 0.1f, o.Z, size, size, frame, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, GhostAlpha);
                 else Sprite(o.X, o.Y - size * 0.1f, o.Z, size, size, frame, false, 0, o.Type == EncKind.Chest && o.Cost == 0 ? 1 : 0);
                 Shadow(o.X, o.Y, o.Z, size * 0.4f);
                 if (o.Type == EncKind.Charge) RingBand(o.X, o.Y, o.Z, Encounters.ChargeRingRadius, 0.05f + o.ChargeT * 0.2f, new Col(0xffd24a), 0.7f, 0);
@@ -576,6 +628,33 @@ namespace Swarmfall
                 float tx = camUpX * s, ty = camUpY * s, tz = camUpZ * s;
                 float x = l.X[i], y = l.Y[i], z = l.Z[i];
                 batch.Quad(x - hx - tx, y - hy - ty, z - hz - tz, x + hx - tx, y + hy - ty, z + hz - tz, x + hx + tx, y + hy + ty, z + hz + tz, x - hx + tx, y - hy + ty, z - hz + tz, 0, 0, 0, 0, l.R[i], l.G[i], l.B[i], l.Alpha[i]);
+            }
+        }
+
+        void CollectChargeCircle(Encounter o)
+        {
+            float r = Encounters.ChargeRingRadius, y = o.Y + 0.13f, t = o.ChargeT;
+            float light = 0.65f + t * 0.55f;
+            chargeStones.Quad(o.X-r,y,o.Z-r, o.X+r,y,o.Z-r, o.X+r,y,o.Z+r, o.X-r,y,o.Z+r, 0,0,1,1, light,light,light,1);
+            chargeGlow.Quad(o.X-r,y+0.01f,o.Z-r, o.X+r,y+0.01f,o.Z-r, o.X+r,y+0.01f,o.Z+r, o.X-r,y+0.01f,o.Z+r, 0,0,1,1, 1,1,0.7f,t * 0.85f);
+            if (chargeMarkerTexture != 0)
+            {
+                float mx = o.X + 0.35f, mz = o.Z + 0.55f, my = run.Terrain.HeightAt(mx, mz);
+                bool ghost = BlocksView(mx, mz, 2.5f);
+                Billboard(ghost ? chargeMarkerGhosts : chargeMarkers,mx,my,mz,2.5f,5.5f,-1,0,0,false,light,light,light,ghost ? GhostAlpha : 1);
+            }
+
+            // A translucent hemispherical bubble follows the actual charging radius.
+            for (int row = 0; row < 10; row++) for (int k = 0; k < 48; k++)
+            {
+                float p0 = row * M.Tau / 40, p1 = (row+1)*M.Tau/40;
+                float a0 = k*M.Tau/48, a1=(k+1)*M.Tau/48;
+                float r0=r*M.Cos(p0), r1=r*M.Cos(p1), h0=r*M.Sin(p0), h1=r*M.Sin(p1);
+                float nx=M.Cos((a0+a1)*0.5f)*M.Cos((p0+p1)*0.5f), ny=M.Sin((p0+p1)*0.5f), nz=M.Sin((a0+a1)*0.5f)*M.Cos((p0+p1)*0.5f);
+                float vx=eyeX-o.X, vy=eyeY-o.Y-r*0.4f, vz=eyeZ-o.Z, len=M.Hypot(vx,vy,vz);
+                float rim=1-M.Abs((nx*vx+ny*vy+nz*vz)/M.Max(0.001f,len));
+                float alpha=(0.035f+rim*rim*rim*0.30f)*(0.35f+t*0.65f);
+                chargeBubble.Quad(o.X+M.Cos(a0)*r0,y+h0,o.Z+M.Sin(a0)*r0,o.X+M.Cos(a1)*r0,y+h0,o.Z+M.Sin(a1)*r0,o.X+M.Cos(a1)*r1,y+h1,o.Z+M.Sin(a1)*r1,o.X+M.Cos(a0)*r1,y+h1,o.Z+M.Sin(a0)*r1,0,0,0,0,1,0.84f,0.4f,alpha);
             }
         }
 
@@ -684,6 +763,12 @@ namespace Swarmfall
             Gl.CallList(solidList);
 
             shadows.Reset();
+            greedSprites.Reset(); greedGhosts.Reset();
+            digSprites.Reset(); digGhosts.Reset();
+            podSprites.Reset(); podGhosts.Reset();
+            merchantSprites.Reset(); merchantGhosts.Reset();
+            chargeStones.Reset(); chargeBubble.Reset();
+            chargeMarkers.Reset(); chargeMarkerGhosts.Reset(); chargeGlow.Reset();
             for (int page = 0; page < sprites.Length; page++)
             {
                 outlines[page].Reset();
@@ -723,15 +808,28 @@ namespace Swarmfall
             Gl.AlphaFunc(Gl.GREATER, 0.5f);
             DrawPages(outlines);
             DrawPages(sprites);
+            if (chargeTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeTexture); chargeStones.Draw(); }
+            if (chargeMarkerTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeMarkerTexture); chargeMarkers.Draw(); }
+            if (greedTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, greedTexture); greedSprites.Draw(); }
+            if (digTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, digTexture); digSprites.Draw(); }
+            if (podTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, podTexture); podSprites.Draw(); }
+            if (merchantTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, merchantTexture); merchantSprites.Draw(); }
 
             Gl.Enable(Gl.BLEND);
             Gl.DepthMask(0);
             Gl.AlphaFunc(Gl.GREATER, 0.01f);
             DrawPages(flashes);
             DrawPages(ghosts);
+            if (chargeMarkerTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeMarkerTexture); chargeMarkerGhosts.Draw(); }
+            if (chargeGlowTexture != 0) { Gl.BlendFunc(Gl.SRC_ALPHA, Gl.ONE); Gl.BindTexture(Gl.TEXTURE_2D, chargeGlowTexture); chargeGlow.Draw(); Gl.BlendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA); }
+            if (greedTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, greedTexture); greedGhosts.Draw(); }
+            if (digTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, digTexture); digGhosts.Draw(); }
+            if (podTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, podTexture); podGhosts.Draw(); }
+            if (merchantTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, merchantTexture); merchantGhosts.Draw(); }
             Gl.Disable(Gl.ALPHA_TEST);
             Gl.Disable(Gl.TEXTURE_2D);
             Gl.Disable(Gl.FOG);
+            chargeBubble.Draw();
 
             CollectParticles(run.Vfx.Norm, particlesNorm);
             particlesNorm.Draw();
@@ -754,3 +852,5 @@ namespace Swarmfall
         }
     }
 }
+
+

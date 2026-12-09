@@ -5,11 +5,14 @@ namespace Swarmfall
 {
     struct HitOpts
     {
-        public float Kx, Kz, Stun, Slow, Burn, CritBonus;
+        public float Kx, Kz, Stun, Slow, Burn, CritBonus, Drain, Exploit;
         public bool Crit;
-        public static HitOpts From(Status s, float kx = 0, float kz = 0, float critBonus = 0)
+        public bool NoAutomaticWet;
+        // A special hit is defended by Will, a physical one by Armor.
+        public bool Special;
+        public static HitOpts From(Status s, float kx = 0, float kz = 0, float critBonus = 0, bool special = false)
         {
-            return new HitOpts { Stun = s.Stun, Slow = s.Slow, Burn = s.Burn, Kx = kx, Kz = kz, CritBonus = critBonus };
+            return new HitOpts { Stun = s.Stun, Slow = s.Slow, Burn = s.Burn, Kx = kx, Kz = kz, CritBonus = critBonus + s.Crit, Special = special, Drain = s.Drain, Exploit = s.Exploit };
         }
     }
 
@@ -31,7 +34,7 @@ namespace Swarmfall
         public readonly List<EnemyDef> Kinds = new List<EnemyDef>();
         readonly Dictionary<string, int> kindIndex = new Dictionary<string, int>();
 
-        public readonly float[] X, Y, Z, Hp, MaxHp, Speed, Radius, Hgt, Dmg, Atk, Flash, Anim, Kbx, Kbz, StunT, SlowT, BurnT, BurnTick, Fx, Fz, SepX, SepZ, DirX, DirZ, StateT, Xp, Hover, WetT, ReactT;
+        public readonly float[] X, Y, Z, Hp, MaxHp, Speed, Radius, Hgt, Dmg, Atk, Flash, Anim, Kbx, Kbz, StunT, SlowT, BurnT, BurnTick, Fx, Fz, SepX, SepZ, DirX, DirZ, StateT, Xp, Hover, WetT, ReactT, Lvl;
         public readonly int[] Kind, Flags, State, Uid;
         public readonly bool[] Dead;
         readonly float[][] floats;
@@ -43,11 +46,11 @@ namespace Swarmfall
         {
             this.run = run;
             Capacity = capacity;
-            floats = new float[29][];
+            floats = new float[30][];
             for (int i = 0; i < floats.Length; i++) floats[i] = new float[capacity];
             X = floats[0]; Y = floats[1]; Z = floats[2]; Hp = floats[3]; MaxHp = floats[4]; Speed = floats[5]; Radius = floats[6]; Hgt = floats[7]; Dmg = floats[8];
             Atk = floats[9]; Flash = floats[10]; Anim = floats[11]; Kbx = floats[12]; Kbz = floats[13]; StunT = floats[14]; SlowT = floats[15]; BurnT = floats[16]; BurnTick = floats[17];
-            Fx = floats[18]; Fz = floats[19]; SepX = floats[20]; SepZ = floats[21]; DirX = floats[22]; DirZ = floats[23]; StateT = floats[24]; Xp = floats[25]; Hover = floats[26]; WetT = floats[27]; ReactT = floats[28];
+            Fx = floats[18]; Fz = floats[19]; SepX = floats[20]; SepZ = floats[21]; DirX = floats[22]; DirZ = floats[23]; StateT = floats[24]; Xp = floats[25]; Hover = floats[26]; WetT = floats[27]; ReactT = floats[28]; Lvl = floats[29];
             ints = new[] { new int[capacity], new int[capacity], new int[capacity], new int[capacity] };
             Kind = ints[0]; Flags = ints[1]; State = ints[2]; Uid = ints[3];
             Dead = new bool[capacity];
@@ -91,7 +94,10 @@ namespace Swarmfall
             Speed[i] = def.Speed * M.Range(0.9f, 1.1f) * (elite ? 0.92f : 1);
             Hgt[i] = def.Size * scale;
             Radius[i] = def.Size * scale * 0.34f;
-            Dmg[i] = def.Dmg * dmgMult * (elite ? 1.4f : 1);
+            Dmg[i] = def.Dmg * (elite ? 1.4f : 1);
+            Lvl[i] = Data.EnemyLevel(dmgMult);
+            // Higher-level enemies are tougher too to keep pace with your level in the damage formula.
+            Hp[i] = MaxHp[i] = hp * (float)Math.Sqrt(Data.LevelFactor(Lvl[i]) / Data.LevelFactor(1));
             Atk[i] = M.Range(0.8f, 2.5f);
             Flash[i] = 0;
             Anim[i] = M.Range(0, 6);
@@ -209,7 +215,25 @@ namespace Swarmfall
             return amount * eff;
         }
 
+        // What this enemy's attack of this power does to the player, after stats and type matchups.
+        public float HitOnPlayer(int i, float power, bool special)
+        {
+            EnemyDef def = Kinds[Kind[i]];
+            float attack = Data.Attack(Lvl[i], power, special ? def.Focus : def.Might);
+            return AttackDamage(i, Data.Defend(attack, run.Player.Stats.Guard(special)));
+        }
+
+        // What an attack does to this enemy, given the attacker's half and the move's category.
+        public float Defended(int i, float attack, bool special)
+        {
+            EnemyDef def = Kinds[Kind[i]];
+            return Data.Defend(attack, special ? def.Will : def.Armor);
+        }
+
         // Applies damage after element matchups.
+        // Burning, slowed, stunned or wet: what Exploit moves (Hex, Surge, Fester) look for.
+        public bool HasStatus(int i) { return BurnT[i] > 0 || SlowT[i] > 0 || StunT[i] > 0 || WetT[i] > 0; }
+
         public bool Hit(int i, float amount, string elem, HitOpts opts)
         {
             if (Dead[i] || (Flags[i] & Flag.Downed) != 0) return false;
@@ -389,7 +413,7 @@ namespace Swarmfall
                     if (Atk[i] <= 0 && dist < 19)
                     {
                         Atk[i] = M.Range(2.6f, 4);
-                        run.Projectiles.EnemyShot(X[i], Y[i] + Hgt[i] * 0.6f, Z[i], nx, nz, 11, AttackDamage(i, Dmg[i]), 0x7fd0ff, true);
+                        run.Projectiles.EnemyShot(X[i], Y[i] + Hgt[i] * 0.6f, Z[i], nx, nz, 11, HitOnPlayer(i, Dmg[i], true), 0x7fd0ff);
                     }
                 }
 
@@ -451,7 +475,7 @@ namespace Swarmfall
                     Z[i] += oz * push * (1 - share);
                     player.CrowdX -= ox * push * share;
                     player.CrowdZ -= oz * push * share;
-                    if (StunT[i] <= 0 && player.Hurt(AttackDamage(i, Dmg[i])))
+                    if (StunT[i] <= 0 && player.Hurt(HitOnPlayer(i, Dmg[i], false)))
                     {
                         player.Shove(-ox, -oz, (flags & (Flag.Boss | Flag.Charger)) != 0 ? 9 : 3.5f);
                         if (player.Stats.Thorns > 0) Hit(i, player.Stats.Thorns, null, default(HitOpts));
@@ -524,7 +548,7 @@ namespace Swarmfall
                     for (int k = 0; k < n; k++)
                     {
                         float a = off + (float)k / n * M.Tau;
-                        run.Projectiles.EnemyShot(X[i], Y[i] + Hgt[i] * 0.5f, Z[i], M.Cos(a), M.Sin(a), 9.5f, AttackDamage(i, Dmg[i] * 0.6f), 0xff6ab0, true);
+                        run.Projectiles.EnemyShot(X[i], Y[i] + Hgt[i] * 0.5f, Z[i], M.Cos(a), M.Sin(a), 9.5f, HitOnPlayer(i, Dmg[i] * 0.6f, true), 0xff6ab0);
                     }
                     audio.Boom(0.6f);
                     FinishBossAttack(i);
@@ -560,7 +584,7 @@ namespace Swarmfall
                     {
                         float a = M.Range(0, M.Tau);
                         float d = k == 0 ? 0 : M.Range(3, 8);
-                        run.EnemyBlast(p.X + M.Cos(a) * d, p.Z + M.Sin(a) * d, 3.2f, 0.95f, AttackDamage(i, Dmg[i]), 0xff5a7a);
+                        run.EnemyBlast(p.X + M.Cos(a) * d, p.Z + M.Sin(a) * d, 3.2f, 0.95f, HitOnPlayer(i, Dmg[i], false), 0xff5a7a);
                     }
                     if (M.Rand() < 0.5f) run.Director.SummonAdds(X[i], Z[i], 4);
                     FinishBossAttack(i);
