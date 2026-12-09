@@ -113,10 +113,10 @@ namespace Swarmfall
         // A creature waiting to join the roster comes first. Otherwise, any creature for this point in the zone.
         EnemyDef NextWild()
         {
-            Partner target = run.Profile.NextTarget();
-            if (target != null)
+            foreach (Partner target in Data.Partners)
             {
-                EnemyDef e = Data.WildDef(target.Id);
+                if (!run.Profile.Ready(target)) continue;
+                EnemyDef e = run.Roster.WildDef(target.Id);
                 if (e != null) return e;
             }
             return M.Pick(run.Director.Cards());

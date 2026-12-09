@@ -123,7 +123,7 @@ namespace Swarmfall
 
     sealed class EnemyDef
     {
-        public string Id, Name, Elem, Elem2;
+        public string Id, Name, Elem, Elem2, SpriteId;
         public float Hp, Speed, Dmg, Size, Xp, Cost = 1, Tier = 1;
         // Base stats, on the same scale as creatures'. Dmg is the power of its attacks.
         public float Might = 55, Focus = 55, Armor = 45, Will = 45;

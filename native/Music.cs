@@ -7,7 +7,8 @@ namespace Swarmfall
 {
     // Background music (user, 2026-12-02): one looping WAV for the title and menus and one for each area, streamed on
     // its own thread through its own waveOut device, so sound effects keep their own mixer. Songs live in a "music"
-    // folder next to the exe, or in assets/music when the exe sits in the repository. A missing file is silence.
+    // folder next to the exe, or in assets/music when the exe sits in the repository; failing those, the exe's own
+    // packed copy (Adpcm.cs, embedded by the build as music/<song>.swm). A missing song is silence.
     sealed class Music : IDisposable
     {
         public static readonly Music Shared = new Music();
@@ -73,6 +74,9 @@ namespace Swarmfall
             lock (gate) wanted = file;
         }
 
+        // Platform.OpenMusic, when set (Android), gives a blocking writer per song format in place of waveOut.
+        Action<short[]> writer;
+
         void Loop()
         {
             try
@@ -81,6 +85,11 @@ namespace Swarmfall
                 {
                     string want = Wanted;
                     if (want != playing && gain <= 0.0001f) Load(want);
+                    if (writer != null)
+                    {
+                        writer(Mix(want));
+                        continue;
+                    }
                     if (device == IntPtr.Zero)
                     {
                         Thread.Sleep(30);
@@ -109,16 +118,29 @@ namespace Swarmfall
             playing = file;
             pcm = null;
             pos = 0;
-            string path = Find(file);
-            if (path == null) return;
             int ch, hz;
             short[] samples;
             try
             {
-                samples = ReadWav(path, out ch, out hz);
+                Stream stream = Open(file);
+                if (stream == null) return;
+                using (stream) samples = ReadSong(stream, out ch, out hz);
             }
             catch (Exception)
             {
+                return;
+            }
+            if (Platform.OpenMusic != null)
+            {
+                if (writer == null || ch != channels || hz != rate)
+                {
+                    writer = Platform.OpenMusic(ch, hz);
+                    if (writer == null) return;
+                    channels = ch;
+                    rate = hz;
+                    frames = hz / 10;
+                }
+                pcm = samples;
                 return;
             }
             if (device == IntPtr.Zero || ch != channels || hz != rate)
@@ -171,6 +193,12 @@ namespace Swarmfall
         // Fades towards full volume while this song is the one wanted, and to silence when another one is waiting.
         void Fill(IntPtr target, string want)
         {
+            short[] output = Mix(want);
+            Marshal.Copy(output, 0, target, output.Length);
+        }
+
+        short[] Mix(string want)
+        {
             var output = new short[frames * channels];
             float goal = Muted || want != playing ? 0 : Volume;
             float step = Volume / (FadeSeconds * rate);
@@ -189,12 +217,30 @@ namespace Swarmfall
                     output[f * channels + c] = (short)(s * gain);
                 }
             }
-            Marshal.Copy(output, 0, target, output.Length);
+            return output;
+        }
+
+        static Stream Open(string file)
+        {
+            if (file == null) return null;
+            if (Platform.OpenMusicFile != null) return Platform.OpenMusicFile(file);
+            string path = Find(file);
+            if (path != null) return File.OpenRead(path);
+            return typeof(Music).Assembly.GetManifestResourceStream("music/" + Path.GetFileNameWithoutExtension(file) + ".swm");
+        }
+
+        // A WAV or a packed song, told apart by the first bytes. The stream must be seekable.
+        public static short[] ReadSong(Stream stream, out int channels, out int rate)
+        {
+            var head = new byte[4];
+            int got = stream.Read(head, 0, 4);
+            stream.Position -= got;
+            if (Adpcm.IsPacked(head)) return Adpcm.Decode(stream, out channels, out rate);
+            return ReadWav(stream, out channels, out rate);
         }
 
         static string Find(string file)
         {
-            if (file == null) return null;
             string dir = AppDomain.CurrentDomain.BaseDirectory;
             foreach (string folder in new[] { Path.Combine(dir, "music"), Path.Combine(dir, Path.Combine("assets", "music")) })
             {
@@ -207,7 +253,13 @@ namespace Swarmfall
         // Reads a 16-bit PCM WAV into interleaved samples.
         public static short[] ReadWav(string path, out int channels, out int rate)
         {
-            using (var r = new BinaryReader(File.OpenRead(path)))
+            using (Stream s = File.OpenRead(path)) return ReadWav(s, out channels, out rate);
+        }
+
+        // The stream must be seekable (asset streams are copied into memory first).
+        public static short[] ReadWav(Stream stream, out int channels, out int rate)
+        {
+            using (var r = new BinaryReader(stream))
             {
                 if (new string(r.ReadChars(4)) != "RIFF") throw new InvalidDataException("not a RIFF file");
                 r.ReadInt32();

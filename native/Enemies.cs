@@ -521,7 +521,7 @@ namespace Swarmfall
         void UpdateBoss(int i, float dt, float nx, float nz, float speed, ref float vx, ref float vz)
         {
             Vfx vfx = run.Vfx;
-            Audio audio = run.Audio;
+            IGameAudio audio = run.Audio;
             int state = State[i];
             if (state == 0)
             {

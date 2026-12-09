@@ -5,8 +5,9 @@ using System.Threading;
 
 namespace Swarmfall
 {
-    // Every sound is synthesised and mixed on a background thread through waveOut, so there are no audio files.
-    sealed class Audio : IDisposable
+    // Every sound is synthesised and mixed on a background thread through waveOut (or the platform's own output,
+    // see Platform.OpenSound), so there are no audio files.
+    sealed class Audio : IDisposable, IGameAudio
     {
         const int Rate = 22050;
         const int BufferSamples = 882;
@@ -53,11 +54,29 @@ namespace Swarmfall
         Thread thread;
         volatile bool running;
         DateTime lastHit = DateTime.MinValue;
-        public bool Muted;
+        public bool Muted { get; set; }
 
         // Starts playback. If the machine has no audio device the game simply stays silent.
         public void Start()
         {
+            if (Platform.OpenSound != null)
+            {
+                Action<short[]> write = Platform.OpenSound(Rate);
+                if (write == null) return;
+                running = true;
+                thread = new Thread(() =>
+                {
+                    var buffer = new short[BufferSamples];
+                    while (running)
+                    {
+                        Mix(buffer);
+                        write(buffer);
+                    }
+                });
+                thread.IsBackground = true;
+                thread.Start();
+                return;
+            }
             var format = new WaveFormat { wFormatTag = 1, nChannels = 1, nSamplesPerSec = Rate, nAvgBytesPerSec = Rate * 2, nBlockAlign = 2, wBitsPerSample = 16 };
             try
             {
@@ -167,7 +186,7 @@ namespace Swarmfall
 
         public void Dispose()
         {
-            if (device == IntPtr.Zero) return;
+            if (device == IntPtr.Zero) { running = false; return; }
             running = false;
             if (thread != null) thread.Join(200);
             waveOutReset(device);

@@ -107,13 +107,13 @@ namespace Swarmfall
         {
             var cards = new List<EnemyDef>();
             float tier = Tier;
-            foreach (EnemyDef d in Data.Enemies) if (d.Tier <= tier) cards.Add(d);
+            foreach (EnemyDef d in run.Roster.Enemies) if (d.Tier <= tier) cards.Add(d);
             return cards;
         }
 
         void SpawnPack()
         {
-            EnemyDef def = M.Weighted(Cards(), d => 1 / d.Cost);
+            EnemyDef def = M.Weighted(Cards(), d => run.Roster.Weight(d) / d.Cost);
             int size = def.Cost <= 1.5f ? M.RangeInt(2, 6) : def.Cost <= 3 ? M.RangeInt(1, 3) : 1;
             float sx, sz;
             RingPoint(out sx, out sz);
@@ -128,10 +128,15 @@ namespace Swarmfall
 
         void SpawnElite()
         {
-            EnemyDef def = M.Pick(Cards());
+            EnemyDef def = run.Roster.Elite(Cards());
             // While you play a Bachi creature, some elites are the Ramhorn or Shuma'ko it needs to eat.
             var food = new List<EnemyDef>();
-            foreach (Stage s in run.Player.Partner.AllStages()) if (s.Consumes != null && !food.Exists(f => f.Id == s.Consumes)) food.Add(Data.WildDef(s.Consumes));
+            foreach (Stage s in run.Player.Partner.AllStages())
+            {
+                if (s.Consumes == null || food.Exists(f => f.Id == s.Consumes)) continue;
+                EnemyDef meal = run.Roster.WildDef(s.Consumes);
+                if (meal != null) food.Add(meal);
+            }
             if (food.Count > 0 && M.Rand() < FoodEliteChance) def = M.Pick(food);
             float sx, sz;
             RingPoint(out sx, out sz);
@@ -168,7 +173,7 @@ namespace Swarmfall
                 run.Hud.Toast("Early challenge: +" + bonus + " gold");
             }
             int zone = run.Zone;
-            SpawnBoss(Data.Bosses[(zone - 1) % Data.Bosses.Length], GuardianHp[zone - 1], 1 + (zone - 1) * 0.6f);
+            SpawnBoss(run.Roster.Bosses[(zone - 1) % run.Roster.Bosses.Length], GuardianHp[zone - 1], 1 + (zone - 1) * 0.6f);
             run.Encounters.MarkStoneUsed();
         }
 
@@ -177,7 +182,7 @@ namespace Swarmfall
         {
             Phase = Phase.Guardian;
             milestones++;
-            EnemyDef def = Elapsed >= EndlessNight ? Data.FinalBoss : Data.Bosses[(milestones - 1) % Data.Bosses.Length];
+            EnemyDef def = Elapsed >= EndlessNight ? run.Roster.FinalBoss : run.Roster.Bosses[(milestones - 1) % run.Roster.Bosses.Length];
             SpawnBoss(def, 4 + Elapsed / 60 * 1.2f, 1 + Elapsed / 240 * 0.4f);
         }
 
@@ -359,7 +364,7 @@ namespace Swarmfall
                 run.After(3, () =>
                 {
                     BossUid = 0;
-                    SpawnBoss(Data.FinalBoss, FinalHp, 2.6f);
+                    SpawnBoss(run.Roster.FinalBoss, FinalHp, 2.6f);
                 });
                 return;
             }

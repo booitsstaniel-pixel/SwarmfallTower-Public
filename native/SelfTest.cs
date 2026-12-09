@@ -24,10 +24,10 @@ namespace Swarmfall
             this.adventurous = adventurous;
         }
 
-        void Tap(Keys k)
+        void Tap(GameButton k)
         {
-            run.Input.KeyUp(k);
-            run.Input.KeyDown(k);
+            run.Input.Release(k);
+            run.Input.Press(k);
         }
 
         public void Step()
@@ -62,7 +62,7 @@ namespace Swarmfall
                 goalX = wildX;
                 goalZ = wildZ;
                 hasGoal = true;
-                if (run.Capture.State == CaptureState.Downed && frame % 10 == 0) Tap(Keys.E);
+                if (run.Capture.State == CaptureState.Downed && frame % 10 == 0) Tap(GameButton.E);
             }
             else if (run.Pickups.HasPortal)
             {
@@ -70,7 +70,7 @@ namespace Swarmfall
                 goalZ = run.Pickups.PortalZ;
                 hasGoal = true;
                 // The portal needs the interact key.
-                if (run.Pickups.NearPortal(p.X, p.Z) && frame % 10 == 0) Tap(Keys.E);
+                if (run.Pickups.NearPortal(p.X, p.Z) && frame % 10 == 0) Tap(GameButton.E);
             }
             else
             {
@@ -93,11 +93,11 @@ namespace Swarmfall
                     }
                 }
             }
-            Input input = run.Input;
-            input.KeyUp(Keys.W);
-            input.KeyUp(Keys.A);
-            input.KeyUp(Keys.S);
-            input.KeyUp(Keys.D);
+            GameInput input = run.Input;
+            input.Release(GameButton.W);
+            input.Release(GameButton.A);
+            input.Release(GameButton.S);
+            input.Release(GameButton.D);
             run.CamYaw = 0;
             if (hasGoal)
             {
@@ -106,26 +106,26 @@ namespace Swarmfall
                 bool hold = goalEnc != null && goalEnc.Type == EncKind.Charge && d < 3;
                 if (!hold)
                 {
-                    if (dz < -0.6f) input.KeyDown(Keys.W);
-                    if (dz > 0.6f) input.KeyDown(Keys.S);
-                    if (dx < -0.6f) input.KeyDown(Keys.A);
-                    if (dx > 0.6f) input.KeyDown(Keys.D);
+                    if (dz < -0.6f) input.Press(GameButton.W);
+                    if (dz > 0.6f) input.Press(GameButton.S);
+                    if (dx < -0.6f) input.Press(GameButton.A);
+                    if (dx > 0.6f) input.Press(GameButton.D);
                 }
                 if (d < 2.5f && goalEnc != null && goalEnc.Type != EncKind.Charge && goalEnc.Type != EncKind.Pod)
                 {
-                    Tap(Keys.E);
+                    Tap(GameButton.E);
                     visited.Add(goalEnc);
                 }
             }
             else
             {
                 float a = frame / 200f;
-                input.KeyDown(M.Sin(a) > 0 ? Keys.W : Keys.S);
-                input.KeyDown(M.Cos(a) > 0 ? Keys.D : Keys.A);
+                input.Press(M.Sin(a) > 0 ? GameButton.W : GameButton.S);
+                input.Press(M.Cos(a) > 0 ? GameButton.D : GameButton.A);
             }
-            if (frame % 120 == 0) Tap(Keys.R);
-            if (frame % 47 == 0) Tap(Keys.ShiftKey);
-            if (frame % 311 == 0) Tap(Keys.Space);
+            if (frame % 120 == 0) Tap(GameButton.R);
+            if (frame % 47 == 0) Tap(GameButton.Shift);
+            if (frame % 311 == 0) Tap(GameButton.Space);
         }
     }
 
@@ -267,9 +267,9 @@ namespace Swarmfall
             int capLate = run.Director.SpawnCap, countLate = run.Enemies.Count;
             ok &= Expect(capLate > capEarly + 100 && countLate > countEarly, "the final swarm should keep growing (cap " + capEarly + " -> " + capLate + ", enemies " + countEarly + " -> " + countLate + ")", report);
 
-            run.Input.KeyDown(Keys.E);
+            run.Input.Press(GameButton.E);
             Advance(run, 1);
-            run.Input.KeyUp(Keys.E);
+            run.Input.Release(GameButton.E);
             AdvanceChoosing(run, 30);
             ok &= Expect(run.Zone == 2 && run.Director.Phase == Phase.Zone && !run.Pickups.HasPortal, "pressing E at the portal should go to zone 2", report);
             report.AppendLine("--- Portal and final swarm: swarm cap " + capEarly + " -> " + capLate + ", enemies " + countEarly + " -> " + countLate + " " + (ok ? "ok" : "FAILED"));
@@ -1351,8 +1351,8 @@ namespace Swarmfall
                 }
                 if (run.Capture.State == CaptureState.Downed)
                 {
-                    run.Input.KeyUp(Keys.E);
-                    run.Input.KeyDown(Keys.E);
+                    run.Input.Release(GameButton.E);
+                    run.Input.Press(GameButton.E);
                 }
                 Advance(run, 1);
             }
@@ -1406,9 +1406,9 @@ namespace Swarmfall
             Func<int> throwUntilDone = () =>
             {
                 answerLevelUps();
-                run.Input.KeyDown(Keys.E);
+                run.Input.Press(GameButton.E);
                 Advance(run, 1);
-                run.Input.KeyUp(Keys.E);
+                run.Input.Release(GameButton.E);
                 int guard = 0;
                 while ((c.State == CaptureState.Throwing || c.State == CaptureState.Wobbling) && guard++ < 300)
                 {
@@ -1820,8 +1820,8 @@ namespace Swarmfall
                     if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                     if (frames == 2)
                     {
-                        run.Input.KeyUp(Keys.Space);
-                        run.Input.KeyDown(Keys.Space);
+                        run.Input.Release(GameButton.Space);
+                        run.Input.Press(GameButton.Space);
                     }
                     if (frames == 16) Next("6-airborne");
                     return false;
@@ -1829,7 +1829,7 @@ namespace Swarmfall
                     if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                     if (frames == 40)
                     {
-                        run.Input.KeyDown(Keys.W);
+                        run.Input.Press(GameButton.W);
                         run.Player.FlashT = 1;
                         Next("7-hitflash");
                     }
@@ -1838,8 +1838,8 @@ namespace Swarmfall
                     if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                     if (frames == 6)
                     {
-                        run.Input.KeyUp(Keys.ShiftKey);
-                        run.Input.KeyDown(Keys.ShiftKey);
+                        run.Input.Release(GameButton.Shift);
+                        run.Input.Press(GameButton.Shift);
                     }
                     if (frames == 12) Next("8-slide");
                     return false;
@@ -2101,12 +2101,12 @@ namespace Swarmfall
                 case 4:
                     if (c.State == CaptureState.Downed)
                     {
-                        run.Input.KeyUp(Keys.E);
-                        run.Input.KeyDown(Keys.E);
+                        run.Input.Release(GameButton.E);
+                        run.Input.Press(GameButton.E);
                     }
                     else if (c.State == CaptureState.Throwing && frames > 2)
                     {
-                        run.Input.KeyUp(Keys.E);
+                        run.Input.Release(GameButton.E);
                         if (c.Caught == 0 && frames >= 1) Next("3-throw");
                     }
                     return false;
@@ -2126,8 +2126,8 @@ namespace Swarmfall
                     }
                     else if (c.State == CaptureState.Downed)
                     {
-                        run.Input.KeyUp(Keys.E);
-                        run.Input.KeyDown(Keys.E);
+                        run.Input.Release(GameButton.E);
+                        run.Input.Press(GameButton.E);
                     }
                     return false;
                 case 7:
@@ -2253,5 +2253,3 @@ namespace Swarmfall
         }
     }
 }
-
-

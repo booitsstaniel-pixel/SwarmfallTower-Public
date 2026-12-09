@@ -245,7 +245,7 @@ namespace Swarmfall
         {
             Player player = run.Player;
             Terrain terrain = run.Terrain;
-            Audio audio = run.Audio;
+            IGameAudio audio = run.Audio;
             float magnet = player.Stats.Magnet;
             float px = player.X, py = player.Y + 0.7f, pz = player.Z;
             int n = 0;

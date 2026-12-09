@@ -1,35 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Windows.Forms;
 
 namespace Swarmfall
 {
     enum GameState { Menu, Play, Choice, Paused, Dead, Won }
-
-    // Keyboard and mouse state. Hit is true only on the frame a key went down.
-    sealed class Input
-    {
-        readonly HashSet<Keys> keys = new HashSet<Keys>();
-        readonly HashSet<Keys> hits = new HashSet<Keys>();
-        public float LookX, LookY;
-        public int MouseX, MouseY;
-        public bool Clicked;
-
-        public void KeyDown(Keys k)
-        {
-            if (keys.Add(k)) hits.Add(k);
-        }
-        public void KeyUp(Keys k) { keys.Remove(k); }
-        public void ClearKeys() { keys.Clear(); }
-        public bool Down(Keys k) { return keys.Contains(k); }
-        public bool Hit(Keys k) { return hits.Contains(k); }
-        public void EndFrame()
-        {
-            hits.Clear();
-            LookX = LookY = 0;
-            Clicked = false;
-        }
-    }
 
     sealed class TimedAction
     {
@@ -49,8 +23,8 @@ namespace Swarmfall
         const float XpScale = 0.65f;
         const float WetDuration = 4, ReactionCooldown = 0.6f;
 
-        public readonly Input Input = new Input();
-        public readonly Audio Audio = new Audio();
+        public readonly GameInput Input = new GameInput();
+        public readonly IGameAudio Audio;
         public readonly Vfx Vfx = new Vfx();
         public readonly Atlas Atlas = new Atlas();
         public readonly Enemies Enemies;
@@ -86,6 +60,7 @@ namespace Swarmfall
         public bool WantsMouseLook;
 
         public readonly Profile Profile;
+        public readonly EnemyRoster Roster;
         // What this run unlocked, for the end screen.
         public readonly List<string> RunNews = new List<string>();
         float profileCheckT;
@@ -96,10 +71,14 @@ namespace Swarmfall
         const int WinShards = 50;
         const int SurvivalMinuteShards = 5;
 
-        public Run() : this(Profile.InMemory()) { }
+        public Run() : this(Profile.InMemory(), null) { }
 
-        public Run(Profile profile)
+        public Run(Profile profile) : this(profile, null) { }
+
+        public Run(Profile profile, IGameAudio audio, EnemyRoster roster = null)
         {
+            Roster = roster ?? new EnemyRoster();
+            Audio = audio ?? new Audio();
             Profile = profile;
             // A new run starts on the title and menus, with the mute setting carried over from the last one.
             Music.Shared.Play(Data.MenuMusic);
@@ -130,10 +109,10 @@ namespace Swarmfall
             Atlas.AddIcon("portal", "portal", 0x8a5cff, 0x49e0c8);
 
             Enemies = new Enemies(this);
-            foreach (EnemyDef e in Data.Enemies) Enemies.Register(e);
-            foreach (EnemyDef e in Data.WildOnly) Enemies.Register(e);
-            foreach (EnemyDef e in Data.Bosses) Enemies.Register(e);
-            Enemies.Register(Data.FinalBoss);
+            foreach (EnemyDef e in Roster.Enemies) Enemies.Register(e);
+            foreach (EnemyDef e in Roster.WildOnly) Enemies.Register(e);
+            foreach (EnemyDef e in Roster.Bosses) Enemies.Register(e);
+            Enemies.Register(Roster.FinalBoss);
             Projectiles = new Projectiles(this);
             Pickups = new Pickups(this);
             Encounters = new Encounters(this);
@@ -481,6 +460,7 @@ namespace Swarmfall
         {
             foreach (Partner p in Profile.TakeNewlyReady())
             {
+                if (Roster.WildDef(p.Id) == null) continue;
                 string news = "Challenge complete: " + p.Name + " can now appear in the wild";
                 RunNews.Add(news);
                 Hud.Toast(news);
@@ -552,8 +532,8 @@ namespace Swarmfall
         public void Simulate(float dt)
         {
             Time += dt;
-            if (Input.Hit(Keys.R)) Player.Ultimate();
-            if (Input.Hit(Keys.E))
+            if (Input.WasPressed(GameButton.R)) Player.Ultimate();
+            if (Input.WasPressed(GameButton.E))
             {
                 if (Pickups.NearPortal(Player.X, Player.Z)) enterPortal = true;
                 else if (!Capture.TryThrow()) Encounters.Interact();
@@ -617,8 +597,8 @@ namespace Swarmfall
             {
                 CamYaw -= Input.LookX * MouseSens;
                 CamPitch = M.Clamp(CamPitch + Input.LookY * MouseSens, 0.12f, 1.15f);
-                if (Input.Down(Keys.Q)) CamYaw += realDt * 1.8f;
-                if (Input.Down(Keys.C)) CamYaw -= realDt * 1.8f;
+                if (Input.IsDown(GameButton.Q)) CamYaw += realDt * 1.8f;
+                if (Input.IsDown(GameButton.C)) CamYaw -= realDt * 1.8f;
             }
             if (Player != null && State != GameState.Menu)
             {
@@ -644,24 +624,24 @@ namespace Swarmfall
         public void Frame(float rawDt)
         {
             float realDt = M.Min(rawDt, MaxFrame);
-            if ((Input.Hit(Keys.Escape) || Input.Hit(Keys.P)) && (State == GameState.Play || State == GameState.Paused))
+            if ((Input.WasPressed(GameButton.Escape) || Input.WasPressed(GameButton.P)) && (State == GameState.Play || State == GameState.Paused))
             {
                 if (State == GameState.Play) Pause();
                 else Resume();
             }
-            if (Input.Hit(Keys.M)) Music.Shared.Muted = Audio.Muted = !Audio.Muted;
+            if (Input.WasPressed(GameButton.M)) Music.Shared.Muted = Audio.Muted = !Audio.Muted;
             if (State == GameState.Choice)
             {
-                if (Input.Hit(Keys.D1)) Hud.ChooseVisibleCard(0);
-                else if (Input.Hit(Keys.D2)) Hud.ChooseVisibleCard(1);
-                else if (Input.Hit(Keys.D3)) Hud.ChooseVisibleCard(2);
-                else if (Input.Hit(Keys.D4)) Hud.ChooseVisibleCard(3);
-                else if (Input.Hit(Keys.Escape)) Hud.CloseButton();
+                if (Input.WasPressed(GameButton.D1)) Hud.ChooseVisibleCard(0);
+                else if (Input.WasPressed(GameButton.D2)) Hud.ChooseVisibleCard(1);
+                else if (Input.WasPressed(GameButton.D3)) Hud.ChooseVisibleCard(2);
+                else if (Input.WasPressed(GameButton.D4)) Hud.ChooseVisibleCard(3);
+                else if (Input.WasPressed(GameButton.Escape)) Hud.CloseButton();
                 else if (Hud.Opts != null && Hud.Opts.Tools)
                 {
-                    if (Input.Hit(Keys.R)) UseRefresh();
-                    else if (Input.Hit(Keys.X)) UseSkip();
-                    else if (Input.Hit(Keys.B)) Hud.ToggleBanish();
+                    if (Input.WasPressed(GameButton.R)) UseRefresh();
+                    else if (Input.WasPressed(GameButton.X)) UseSkip();
+                    else if (Input.WasPressed(GameButton.B)) Hud.ToggleBanish();
                 }
             }
 

@@ -128,7 +128,7 @@ namespace Swarmfall
             Encounter o = Nearest();
             if (o == null) return;
             Hud hud = run.Hud;
-            Audio audio = run.Audio;
+            IGameAudio audio = run.Audio;
             Vfx vfx = run.Vfx;
             switch (o.Type)
             {

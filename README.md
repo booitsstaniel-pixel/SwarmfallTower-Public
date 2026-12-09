@@ -5,8 +5,12 @@ own, catch wild creatures to fight beside you, and climb to the final boss.
 
 ## Play
 
-1. Download [`Swarmfall.exe`](Swarmfall.exe) (open it, then use the download button), or clone this repository.
+1. Download [`Swarmfall.exe`](Swarmfall.exe) (open it, then use the download button), or
+   [`Swarmfall.zip`](Swarmfall.zip), or clone this repository.
 2. Double-click `Swarmfall.exe`.
+
+The soundtrack is built into `Swarmfall.exe` (since Release 13), so updating through the game brings the music
+too. M mutes music and sound.
 
 It needs no install and no internet. It only needs the .NET Framework 4 and OpenGL, which are part of Windows.
 Windows may warn that the file is from an unknown publisher the first time you run it. Keep `Swarmfall.exe` in a

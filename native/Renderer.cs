@@ -1,5 +1,4 @@
 using System;
-using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -165,14 +164,15 @@ namespace Swarmfall
             using (Stream data = File.Exists(path) ? File.OpenRead(path) : Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/" + id + ".png"))
             {
                 if (data == null) return 0;
-                using (var image = new Bitmap(data))
+                Pixels image = Platform.Decode(data, id + ".png");
                 {
                     byte[] rgba = new byte[image.Width * image.Height * 4];
                     for (int y = 0; y < image.Height; y++) for (int x = 0; x < image.Width; x++)
                     {
-                        Color c = image.GetPixel(x, y); int i = (y * image.Width + x) * 4;
-                        rgba[i] = c.R; rgba[i + 1] = c.G; rgba[i + 2] = c.B; rgba[i + 3] = c.A;
-                        if (goldOnly && !(c.R > c.G * 1.1f && c.G > c.B * 1.35f)) rgba[i + 3] = 0;
+                        uint c = image.Get(x, y); int i = (y * image.Width + x) * 4;
+                        int r = Pixels.R(c), g = Pixels.G(c), b = Pixels.B(c);
+                        rgba[i] = (byte)r; rgba[i + 1] = (byte)g; rgba[i + 2] = (byte)b; rgba[i + 3] = (byte)Pixels.A(c);
+                        if (goldOnly && !(r > g * 1.1f && g > b * 1.35f)) rgba[i + 3] = 0;
                     }
                     return UploadTexture(rgba, image.Width, image.Height, Gl.NEAREST, Gl.CLAMP);
                 }

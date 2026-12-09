@@ -1,34 +1,25 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.Drawing.Text;
-using System.Runtime.InteropServices;
 
 namespace Swarmfall
 {
-    // A texture of glyphs drawn once with Windows' own font engine.
+    // A texture of glyphs drawn once with the platform's font engine (Platform.CreateFont).
     sealed class UiFont
     {
+        struct GlyphRect { public float X, Y, Width, Height; }
         readonly int Size;
         const string Chars = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×★";
-        readonly Dictionary<char, RectangleF> glyphs = new Dictionary<char, RectangleF>();
+        readonly Dictionary<char, GlyphRect> glyphs = new Dictionary<char, GlyphRect>();
         readonly Dictionary<char, float> advance = new Dictionary<char, float>();
         public readonly uint Texture;
         public readonly float LineHeight;
 
-        public UiFont(string family, float px, FontStyle style)
+        public UiFont(string family, float px, bool bold)
         {
             Size = px > 50 ? 1024 : 512;
-            using (var bmp = new Bitmap(Size, Size, PixelFormat.Format32bppArgb))
-            using (var g = Graphics.FromImage(bmp))
-            using (var font = new System.Drawing.Font(family, px, style, GraphicsUnit.Pixel))
-            using (var format = (StringFormat)StringFormat.GenericTypographic.Clone())
+            using (IFontRaster raster = Platform.CreateFont(family, px, bold, Size))
             {
-                format.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.Clear(Color.Transparent);
-                LineHeight = font.GetHeight(g);
+                LineHeight = raster.LineHeight;
                 float x = 2, y = 2;
                 float cellH = (float)Math.Ceiling(LineHeight) + 1;
                 // Rows are spaced wider than the glyph rectangles so one row cannot bleed into the next.
@@ -36,27 +27,24 @@ namespace Swarmfall
                 foreach (char c in Chars)
                 {
                     string s = c.ToString();
-                    float w = g.MeasureString(s, font, PointF.Empty, format).Width;
+                    float w = raster.Measure(s);
                     float cellW = (float)Math.Ceiling(w) + 3;
                     if (x + cellW + 4 >= Size)
                     {
                         x = 2;
                         y += rowStep;
                     }
-                    g.DrawString(s, font, Brushes.White, x, y, format);
-                    glyphs[c] = new RectangleF(x, y, cellW, cellH);
+                    raster.Draw(s, x, y);
+                    glyphs[c] = new GlyphRect { X = x, Y = y, Width = cellW, Height = cellH };
                     advance[c] = w;
                     x += cellW + 4;
                 }
-                var data = bmp.LockBits(new Rectangle(0, 0, Size, Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                byte[] alpha = raster.Alpha();
                 var raw = new byte[Size * Size * 4];
-                Marshal.Copy(data.Scan0, raw, 0, raw.Length);
-                bmp.UnlockBits(data);
-                for (int i = 0; i < raw.Length; i += 4)
+                for (int i = 0; i < alpha.Length; i++)
                 {
-                    byte a = raw[i + 3];
-                    raw[i] = raw[i + 1] = raw[i + 2] = 255;
-                    raw[i + 3] = a;
+                    raw[i * 4] = raw[i * 4 + 1] = raw[i * 4 + 2] = 255;
+                    raw[i * 4 + 3] = alpha[i];
                 }
                 Texture = Renderer.UploadTexture(raw, Size, Size, Gl.LINEAR, Gl.CLAMP);
             }
@@ -79,9 +67,9 @@ namespace Swarmfall
             Gl.Begin(Gl.QUADS);
             foreach (char c in text)
             {
-                RectangleF r;
+                GlyphRect r;
                 if (!glyphs.TryGetValue(c, out r)) continue;
-                float u0 = r.X / Size, v0 = r.Y / Size, u1 = r.Right / Size, v1 = r.Bottom / Size;
+                float u0 = r.X / Size, v0 = r.Y / Size, u1 = (r.X + r.Width) / Size, v1 = (r.Y + r.Height) / Size;
                 Gl.TexCoord(u0, v0); Gl.Vertex(x, y, 0);
                 Gl.TexCoord(u1, v0); Gl.Vertex(x + r.Width, y, 0);
                 Gl.TexCoord(u1, v1); Gl.Vertex(x + r.Width, y + r.Height, 0);
@@ -219,10 +207,10 @@ namespace Swarmfall
         public void InitGraphics(Renderer r)
         {
             renderer = r;
-            small = new UiFont("Segoe UI", 15, FontStyle.Bold);
-            medium = new UiFont("Segoe UI", 22, FontStyle.Bold);
-            large = new UiFont("Segoe UI Black", 40, FontStyle.Regular);
-            huge = new UiFont("Segoe UI Black", 76, FontStyle.Regular);
+            small = new UiFont("Segoe UI", 15, true);
+            medium = new UiFont("Segoe UI", 22, true);
+            large = new UiFont("Segoe UI Black", 40, false);
+            huge = new UiFont("Segoe UI Black", 76, false);
         }
 
         static void SetColor(uint hex, float a = 1)
@@ -661,7 +649,7 @@ namespace Swarmfall
             float tabX = RosterX(0);
             if (Button(menuLab ? "Roster" : "Roster (open)", tabX, TabY, TabW, TabH, false)) menuLab = false;
             if (Button(menuLab ? "Lab (open)" : "Lab", tabX + TabW + 8, TabY, TabW, TabH, false)) menuLab = true;
-            UpdateButton();
+            if (Platform.CanSelfUpdate) UpdateButton();
             if (menuLab)
             {
                 DrawLab();
@@ -673,7 +661,7 @@ namespace Swarmfall
             float width = RosterColumns * RosterW + (RosterColumns - 1) * RosterGap;
             RosterDetail(Selected(), left, DetailY, width);
             float y = DetailY + 196 + 14;
-            Label(small, "WASD move  ·  Mouse camera  ·  Space jump  ·  Shift slide, or dive in the air  ·  R ultimate  ·  E interact  ·  Esc pause  ·  M mute  ·  F11 fullscreen", cx, y, Muted, 1);
+            Label(small, Platform.ControlsHint, cx, y, Muted, 1);
             if (profile.Warning != null) Wrapped(small, profile.Warning, cx, y + 26, w - 80, Danger, 1);
         }
 
@@ -1069,7 +1057,7 @@ namespace Swarmfall
             float by = h - 90;
             if (Button("Evolve", cx - 80, by - 54, 160, 42, false, p.EvolutionOptions().Count > 0)) { run.OfferEvolution(); return; }
             if (Button("Resume", cx - 170, by, 160, 46, true)) run.Resume();
-            if (Button("Quit to menu", cx + 10, by, 160, 46, false)) Program.Restart = true;
+            if (Button("Quit to menu", cx + 10, by, 160, 46, false)) Platform.Restart = true;
         }
 
         void DrawEnd()
@@ -1090,7 +1078,7 @@ namespace Swarmfall
                 y += small.LineHeight + 2;
             }
             y += 14;
-            if (Button("Back to roster", cx - 100, y, 200, 46, true)) Program.Restart = true;
+            if (Button("Back to roster", cx - 100, y, 200, 46, true)) Platform.Restart = true;
         }
     }
 }

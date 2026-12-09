@@ -14,7 +14,7 @@ namespace Swarmfall
     {
         const int PFD_DRAW_TO_WINDOW = 4, PFD_SUPPORT_OPENGL = 32, PFD_DOUBLEBUFFER = 1;
         IntPtr dc, rc;
-        public Input Target;
+        public GameInput Target;
         bool fullscreen;
         FormBorderStyle savedStyle;
         FormWindowState savedState;
@@ -54,6 +54,38 @@ namespace Swarmfall
 
         public void Present() { Native.SwapBuffers(dc); }
 
+        static GameButton MapKey(Keys key)
+        {
+            switch (key)
+            {
+                case Keys.A: return GameButton.A;
+                case Keys.D: return GameButton.D;
+                case Keys.W: return GameButton.W;
+                case Keys.S: return GameButton.S;
+                case Keys.Left: return GameButton.Left;
+                case Keys.Right: return GameButton.Right;
+                case Keys.Up: return GameButton.Up;
+                case Keys.Down: return GameButton.Down;
+                case Keys.ShiftKey: return GameButton.Shift;
+                case Keys.ControlKey: return GameButton.Control;
+                case Keys.Space: return GameButton.Space;
+                case Keys.R: return GameButton.R;
+                case Keys.E: return GameButton.E;
+                case Keys.Q: return GameButton.Q;
+                case Keys.C: return GameButton.C;
+                case Keys.Escape: return GameButton.Escape;
+                case Keys.P: return GameButton.P;
+                case Keys.M: return GameButton.M;
+                case Keys.D1: return GameButton.D1;
+                case Keys.D2: return GameButton.D2;
+                case Keys.D3: return GameButton.D3;
+                case Keys.D4: return GameButton.D4;
+                case Keys.X: return GameButton.X;
+                case Keys.B: return GameButton.B;
+                default: return GameButton.None;
+            }
+        }
+
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.F11)
@@ -62,7 +94,7 @@ namespace Swarmfall
             }
             else if (Target != null)
             {
-                Target.KeyDown(e.KeyCode);
+                Target.Press(MapKey(e.KeyCode));
             }
             e.Handled = true;
             e.SuppressKeyPress = true;
@@ -70,7 +102,7 @@ namespace Swarmfall
 
         protected override void OnKeyUp(KeyEventArgs e)
         {
-            if (Target != null) Target.KeyUp(e.KeyCode);
+            if (Target != null) Target.Release(MapKey(e.KeyCode));
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -90,7 +122,7 @@ namespace Swarmfall
 
         protected override void OnDeactivate(EventArgs e)
         {
-            if (Target != null) Target.ClearKeys();
+            if (Target != null) Target.Clear();
             base.OnDeactivate(e);
         }
 
@@ -141,11 +173,12 @@ namespace Swarmfall
 
     static class Program
     {
-        public static bool Restart;
+        static bool Restart { get { return Platform.Restart; } set { Platform.Restart = value; } }
 
         [STAThread]
         static int Main(string[] args)
         {
+            DesktopPlatform.Install();
             try
             {
                 // Updates: --update-source points at another copy of the release files, for testing.
@@ -210,7 +243,6 @@ namespace Swarmfall
             {
                 window.Show();
                 window.InitGl();
-                var audio = new Audio();
                 // Test scripts get a throwaway profile, so they can never change the player's real save.
                 bool scripted = Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
                 if (!scripted) Music.Shared.Start();
@@ -227,7 +259,6 @@ namespace Swarmfall
                     Restart = false;
                     PlayOnce(window, args, profile);
                 } while (Restart && !window.Closed_);
-                audio.Dispose();
                 Music.Shared.Dispose();
             }
         }

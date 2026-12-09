@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Windows.Forms;
 
 namespace Swarmfall
 {
@@ -602,17 +601,17 @@ namespace Swarmfall
 
         public void Update(float dt)
         {
-            Input input = run.Input;
+            GameInput input = run.Input;
             Terrain terrain = run.Terrain;
             Vfx vfx = run.Vfx;
-            Audio audio = run.Audio;
+            IGameAudio audio = run.Audio;
             Stats s = Stats;
             float yaw = run.CamYaw;
             float rightX = M.Cos(yaw), rightZ = -M.Sin(yaw);
             float fwdX = -M.Sin(yaw), fwdZ = -M.Cos(yaw);
 
-            float ix = (input.Down(Keys.D) || input.Down(Keys.Right) ? 1 : 0) - (input.Down(Keys.A) || input.Down(Keys.Left) ? 1 : 0);
-            float iz = (input.Down(Keys.W) || input.Down(Keys.Up) ? 1 : 0) - (input.Down(Keys.S) || input.Down(Keys.Down) ? 1 : 0);
+            float ix = (input.IsDown(GameButton.D) || input.IsDown(GameButton.Right) ? 1 : 0) - (input.IsDown(GameButton.A) || input.IsDown(GameButton.Left) ? 1 : 0);
+            float iz = (input.IsDown(GameButton.W) || input.IsDown(GameButton.Up) ? 1 : 0) - (input.IsDown(GameButton.S) || input.IsDown(GameButton.Down) ? 1 : 0);
             float len = M.Hypot(ix, iz);
             if (len > 1)
             {
@@ -639,7 +638,7 @@ namespace Swarmfall
             UpdateDrones(dt);
 
             // Pressing slide on the ground dashes; in the air it dives straight down into a slam.
-            if (input.Hit(Keys.ShiftKey) || input.Hit(Keys.ControlKey))
+            if (input.WasPressed(GameButton.Shift) || input.WasPressed(GameButton.Control))
             {
                 float above = Y - terrain.Surface(X, Z, Y);
                 if (!Grounded && !Diving && above > 1.2f)
@@ -700,7 +699,7 @@ namespace Swarmfall
             }
 
             // Jump, with a small input buffer and coyote window so it never feels dropped.
-            if (input.Hit(Keys.Space)) JumpBufferT = JumpBuffer;
+            if (input.WasPressed(GameButton.Space)) JumpBufferT = JumpBuffer;
             JumpBufferT -= dt;
             float jumpSpeed = JumpBase * M.Sqrt(s.JumpHeight);
             if (JumpBufferT > 0 && !Diving)

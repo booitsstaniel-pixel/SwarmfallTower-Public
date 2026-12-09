@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.Reflection;
 
@@ -83,16 +82,7 @@ namespace Swarmfall
 
         public void LoadSheet(string id, Stream data, string source)
         {
-            Bitmap sheet;
-            try
-            {
-                sheet = new Bitmap(data);
-            }
-            catch (ArgumentException)
-            {
-                throw new InvalidDataException(source + " is not a readable image.");
-            }
-            using (sheet)
+            Pixels sheet = Platform.Decode(data, source);
             {
                 int wantW = Cell * SheetColumns, wantH = Cell * SheetRows;
                 if (sheet.Width != wantW || sheet.Height != wantH)
@@ -109,10 +99,10 @@ namespace Swarmfall
                         {
                             for (int x = 0; x < Cell; x++)
                             {
-                                Color c = sheet.GetPixel(col * Cell + x, row * Cell + y);
-                                if (c.A < 128) continue;
+                                uint c = sheet.Get(col * Cell + x, row * Cell + y);
+                                if (Pixels.A(c) < 128) continue;
                                 any = true;
-                                Plot(0, 0, index, x, y, (uint)(c.R << 16 | c.G << 8 | c.B));
+                                Plot(0, 0, index, x, y, c & 0xffffff);
                                 Plot(LayerSize, 0, index, x, y, 0xffffff);
                                 for (int dy = -OutlineRadius; dy <= OutlineRadius; dy++)
                                 {
@@ -431,11 +421,11 @@ static int Shaded(float dx, float dy) { return dy + dx * 0.3f < -0.45f ? Light :
 
         public void LoadIcon(string id, Stream data, string source)
         {
-            using (var icon = new Bitmap(data))
+            Pixels icon = Platform.Decode(data, source);
             {
                 if (icon.Width != icon.Height || (icon.Width != 16 && icon.Width != Cell)) throw new InvalidDataException(source + " must be a 16 x 16 or 64 x 64 icon.");
                 bool any = false;
-                for (int y = 0; y < icon.Height; y++) for (int x = 0; x < icon.Width; x++) if (icon.GetPixel(x, y).A >= 128) any = true;
+                for (int y = 0; y < icon.Height; y++) for (int x = 0; x < icon.Width; x++) if (Pixels.A(icon.Get(x, y)) >= 128) any = true;
                 if (!any) throw new InvalidDataException(source + " is an empty icon.");
                 Reserve(1);
                 int index = next++;
@@ -443,10 +433,10 @@ static int Shaded(float dx, float dy) { return dy + dx * 0.3f < -0.45f ? Light :
                 int extent = icon.Width * scale, margin = (Cell - extent) / 2;
                 for (int y = 0; y < extent; y++) for (int x = 0; x < extent; x++)
                 {
-                    Color c = icon.GetPixel(x / scale, y / scale);
-                    if (c.A < 128) continue;
+                    uint c = icon.Get(x / scale, y / scale);
+                    if (Pixels.A(c) < 128) continue;
                     int px = x + margin, py = y + margin;
-                    Plot(0, 0, index, px, py, (uint)(c.R << 16 | c.G << 8 | c.B));
+                    Plot(0, 0, index, px, py, c & 0xffffff);
                     Plot(LayerSize, 0, index, px, py, 0xffffff);
                     for (int dy = -OutlineRadius; dy <= OutlineRadius; dy++) for (int dx = -OutlineRadius; dx <= OutlineRadius; dx++)
                         if (Math.Abs(dx) + Math.Abs(dy) <= OutlineRadius && px + dx >= 0 && px + dx < Cell && py + dy >= 0 && py + dy < Cell) Plot(0, LayerSize, index, px + dx, py + dy, 0xffffff);
