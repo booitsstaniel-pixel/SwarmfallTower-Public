@@ -317,6 +317,8 @@ namespace Swarmfall
                 run.Input.EndFrame();
             }
             run.Audio.Dispose();
+            run.Hud.ReleaseGraphics();
+            renderer.Release();
             profile.Save();
             if (window.Visible) Cursor.Show();
         }

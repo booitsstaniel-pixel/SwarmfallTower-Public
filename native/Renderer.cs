@@ -5,13 +5,15 @@ using System.Runtime.InteropServices;
 
 namespace Swarmfall
 {
-    // A growable-free vertex buffer for quads, pinned so OpenGL can read it directly.
+    // A growable-free vertex buffer for quads, pinned so OpenGL can read it directly. The pins hold the arrays in
+    // memory until Free: Renderer.Release frees them, or every "Quit to menu" kept the old renderer's batches.
     sealed class Batch
     {
         readonly float[] pos, uv;
         readonly byte[] col;
         readonly int capacity;
         readonly IntPtr posPtr, uvPtr, colPtr;
+        GCHandle posPin, uvPin, colPin;
         int count;
 
         public Batch(int quads)
@@ -20,9 +22,20 @@ namespace Swarmfall
             pos = new float[capacity * 3];
             uv = new float[capacity * 2];
             col = new byte[capacity * 4];
-            posPtr = GCHandle.Alloc(pos, GCHandleType.Pinned).AddrOfPinnedObject();
-            uvPtr = GCHandle.Alloc(uv, GCHandleType.Pinned).AddrOfPinnedObject();
-            colPtr = GCHandle.Alloc(col, GCHandleType.Pinned).AddrOfPinnedObject();
+            posPin = GCHandle.Alloc(pos, GCHandleType.Pinned);
+            uvPin = GCHandle.Alloc(uv, GCHandleType.Pinned);
+            colPin = GCHandle.Alloc(col, GCHandleType.Pinned);
+            posPtr = posPin.AddrOfPinnedObject();
+            uvPtr = uvPin.AddrOfPinnedObject();
+            colPtr = colPin.AddrOfPinnedObject();
+        }
+
+        // After this the batch must not be drawn again.
+        public void Free()
+        {
+            if (posPin.IsAllocated) posPin.Free();
+            if (uvPin.IsAllocated) uvPin.Free();
+            if (colPin.IsAllocated) colPin.Free();
         }
 
         public void Reset() { count = 0; }
@@ -180,6 +193,31 @@ namespace Swarmfall
         }
 
         public uint TextureOf(int frame) { return atlasTextures[Atlas.PageOf(frame)]; }
+
+        // Frees this renderer's textures and world lists. Called when "Quit to menu" replaces the run and its
+        // renderer; without it every return to the menu kept the old atlas pages (16 MB each) on the GPU. Not for
+        // a lost GL context (Android), where the old names are already gone.
+        public void Release()
+        {
+            for (int i = 0; i < atlasTextures.Length; i++) Gl.DeleteTextures(1, ref atlasTextures[i]);
+            uint[] props = { greedTexture, digTexture, podTexture, merchantTexture, chargeTexture, chargeMarkerTexture, chargeGlowTexture };
+            for (int i = 0; i < props.Length; i++) if (props[i] != 0) Gl.DeleteTextures(1, ref props[i]);
+            if (groundList != 0)
+            {
+                Gl.DeleteLists(groundList, 1);
+                Gl.DeleteLists(solidList, 1);
+                Gl.DeleteTextures(1, ref tileTexture);
+                groundList = solidList = tileTexture = 0;
+            }
+            // Every Batch and Batch[] field, so a batch added later can't be forgotten here.
+            foreach (FieldInfo f in typeof(Renderer).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
+            {
+                var one = f.GetValue(this) as Batch;
+                if (one != null) one.Free();
+                var many = f.GetValue(this) as Batch[];
+                if (many != null) foreach (Batch b in many) if (b != null) b.Free();
+            }
+        }
 
         public static uint UploadTexture(byte[] rgba, int w, int h, int filter, int wrap)
         {

@@ -204,6 +204,18 @@ namespace Swarmfall
 
         // ---- Drawing ----
 
+        // Frees the font sheets; see Renderer.Release.
+        public void ReleaseGraphics()
+        {
+            foreach (UiFont f in new[] { small, medium, large, huge })
+            {
+                if (f == null) continue;
+                uint t = f.Texture;
+                Gl.DeleteTextures(1, ref t);
+            }
+            small = medium = large = huge = null;
+        }
+
         public void InitGraphics(Renderer r)
         {
             renderer = r;

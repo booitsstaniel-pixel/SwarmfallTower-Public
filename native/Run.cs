@@ -26,7 +26,11 @@ namespace Swarmfall
         public readonly GameInput Input = new GameInput();
         public readonly IGameAudio Audio;
         public readonly Vfx Vfx = new Vfx();
-        public readonly Atlas Atlas = new Atlas();
+        // Built once and shared by every run: it only depends on the game data. A new atlas per run made each
+        // "Quit to menu" allocate about 150 MB of pages again (user report via Codex, 2026-12-09).
+        public readonly Atlas Atlas = SharedAtlas();
+        static Atlas sharedAtlas;
+        static readonly object atlasGate = new object();
         public readonly Enemies Enemies;
         public readonly Projectiles Projectiles;
         public readonly Pickups Pickups;
@@ -75,6 +79,38 @@ namespace Swarmfall
 
         public Run(Profile profile) : this(profile, null) { }
 
+        static Atlas SharedAtlas()
+        {
+            lock (atlasGate)
+            {
+                if (sharedAtlas != null) return sharedAtlas;
+                var a = new Atlas();
+                foreach (Partner p in Data.Partners) foreach (Stage st in p.AllStages()) a.AddCreature(st.Id, st.Art);
+                foreach (EnemyDef e in Data.Enemies) a.AddCreature(e.Id, e.Art);
+                foreach (EnemyDef e in Data.Bosses) a.AddCreature(e.Id, e.Art);
+                a.AddCreature(Data.FinalBoss.Id, Data.FinalBoss.Art);
+                a.AddCreature("merchant", Data.MerchantArt);
+                a.AddCreature("drone", Data.DroneArt);
+                a.AddIcon("disc", "disc", 0xffffff, 0xffffff);
+                a.AddIcon("orb", "orb", 0xffffff, 0xffffff);
+                a.AddIcon("gem", "gem", 0x49e0c8, 0x49e0c8);
+                a.AddIcon("coin", "coin", 0xffc53b, 0xffc53b);
+                a.AddIcon("heart", "heart", 0xff5a7a, 0xff5a7a);
+                a.AddIcon("chest", "chest", 0xb5763a, 0xffd24a);
+                a.AddIcon("cursed", "chest", 0x4a2f6f, 0xb98cff);
+                a.AddIcon("altarTrade", "altar", 0x6a7a8a, 0x49e0c8);
+                a.AddIcon("altarRisk", "altar", 0x6a5a6a, 0xff4a5e);
+                a.AddIcon("altarCharge", "altar", 0x8a8070, 0xffd24a);
+                a.AddIcon("pod", "pod", 0xffa63b, 0x5a3b2a);
+                a.AddIcon("machine", "machine", 0x5a6a9a, 0x49e0c8);
+                a.AddIcon("fossil", "fossil", 0xb09a7a, 0xb09a7a);
+                a.AddIcon("stone", "stone", 0x6a6280, 0xff5da2);
+                a.AddIcon("portal", "portal", 0x8a5cff, 0x49e0c8);
+                sharedAtlas = a;
+                return a;
+            }
+        }
+
         public Run(Profile profile, IGameAudio audio, EnemyRoster roster = null)
         {
             Roster = roster ?? new EnemyRoster();
@@ -86,27 +122,6 @@ namespace Swarmfall
             // The menu remembers the last mode and difficulty you chose.
             Mode = Profile.Get("lastMode") == 1 ? GameMode.Survival : GameMode.Classic;
             DifficultyIndex = (int)Math.Min(Profile.Get("lastDifficulty"), Data.Difficulties.Length - 1);
-            foreach (Partner p in Data.Partners) foreach (Stage st in p.AllStages()) Atlas.AddCreature(st.Id, st.Art);
-            foreach (EnemyDef e in Data.Enemies) Atlas.AddCreature(e.Id, e.Art);
-            foreach (EnemyDef e in Data.Bosses) Atlas.AddCreature(e.Id, e.Art);
-            Atlas.AddCreature(Data.FinalBoss.Id, Data.FinalBoss.Art);
-            Atlas.AddCreature("merchant", Data.MerchantArt);
-            Atlas.AddCreature("drone", Data.DroneArt);
-            Atlas.AddIcon("disc", "disc", 0xffffff, 0xffffff);
-            Atlas.AddIcon("orb", "orb", 0xffffff, 0xffffff);
-            Atlas.AddIcon("gem", "gem", 0x49e0c8, 0x49e0c8);
-            Atlas.AddIcon("coin", "coin", 0xffc53b, 0xffc53b);
-            Atlas.AddIcon("heart", "heart", 0xff5a7a, 0xff5a7a);
-            Atlas.AddIcon("chest", "chest", 0xb5763a, 0xffd24a);
-            Atlas.AddIcon("cursed", "chest", 0x4a2f6f, 0xb98cff);
-            Atlas.AddIcon("altarTrade", "altar", 0x6a7a8a, 0x49e0c8);
-            Atlas.AddIcon("altarRisk", "altar", 0x6a5a6a, 0xff4a5e);
-            Atlas.AddIcon("altarCharge", "altar", 0x8a8070, 0xffd24a);
-            Atlas.AddIcon("pod", "pod", 0xffa63b, 0x5a3b2a);
-            Atlas.AddIcon("machine", "machine", 0x5a6a9a, 0x49e0c8);
-            Atlas.AddIcon("fossil", "fossil", 0xb09a7a, 0xb09a7a);
-            Atlas.AddIcon("stone", "stone", 0x6a6280, 0xff5da2);
-            Atlas.AddIcon("portal", "portal", 0x8a5cff, 0x49e0c8);
 
             Enemies = new Enemies(this);
             foreach (EnemyDef e in Roster.Enemies) Enemies.Register(e);
