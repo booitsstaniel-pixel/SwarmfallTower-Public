@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -51,7 +52,7 @@ namespace Swarmfall
         // Used by the music thread only.
         string playing;
         short[] pcm;
-        int pos, channels, rate;
+        int pos, loopStart, channels, rate;
         float gain;
         IntPtr device = IntPtr.Zero;
         IntPtr[] headers, data;
@@ -140,6 +141,8 @@ namespace Swarmfall
                     rate = hz;
                     frames = hz / 10;
                 }
+                Level(samples, ch, hz, TargetFor(file));
+                loopStart = PrepareLoop(samples, ch, hz);
                 pcm = samples;
                 return;
             }
@@ -148,6 +151,8 @@ namespace Swarmfall
                 CloseDevice();
                 if (!OpenDevice(ch, hz)) return;
             }
+            Level(samples, ch, hz, TargetFor(file));
+            loopStart = PrepareLoop(samples, ch, hz);
             pcm = samples;
         }
 
@@ -200,7 +205,7 @@ namespace Swarmfall
         short[] Mix(string want)
         {
             var output = new short[frames * channels];
-            float goal = Muted || want != playing ? 0 : Volume;
+            float goal = Muted || want != playing ? 0 : Volume * Settings.MusicGain;
             float step = Volume / (FadeSeconds * rate);
             for (int f = 0; f < frames; f++)
             {
@@ -212,7 +217,7 @@ namespace Swarmfall
                     {
                         s = pcm[pos];
                         pos++;
-                        if (pos >= pcm.Length) pos = 0;
+                        if (pos >= pcm.Length) pos = loopStart;
                     }
                     output[f * channels + c] = (short)(s * gain);
                 }
@@ -220,7 +225,132 @@ namespace Swarmfall
             return output;
         }
 
-        static Stream Open(string file)
+        // Evens out the songs (user, 2026-12-10: some were far louder than others, Badlands Trompin very quiet).
+        // Each song is turned up or down to the same loudness, TargetDb, and a song turned up past its peaks goes
+        // through a limiter so nothing clips: the gain dips just before a loud peak and recovers over 80 ms.
+        public const float TargetDb = -17, MaxBoostDb = 14, Ceiling = 0.95f;
+        // Every song but Jungle On Da Remix sits a little lower (user, 2026-12-10).
+        public const float QuieterDb = -2;
+        public static float TargetFor(string file) { return file == "jungle-on-da-remix.wav" ? TargetDb : TargetDb + QuieterDb; }
+
+        public static void Level(short[] samples, int channels, int rate, float targetDb = TargetDb)
+        {
+            if (samples == null || channels <= 0 || rate <= 0) return;
+            float loud = LoudnessDb(samples, channels, rate);
+            if (float.IsNegativeInfinity(loud)) return;
+            float gain = (float)Math.Pow(10, Math.Min(MaxBoostDb, targetDb - loud) / 20);
+            int total = samples.Length / channels;
+            float limit = Ceiling * 32767;
+            // How far each frame must be turned down so it stays under the ceiling.
+            var g = new float[total];
+            bool limiting = false;
+            for (int f = 0; f < total; f++)
+            {
+                int peak = 0;
+                for (int c = 0; c < channels; c++) peak = Math.Max(peak, Math.Abs((int)samples[f * channels + c]));
+                float need = peak * gain > limit ? limit / (peak * gain) : 1;
+                g[f] = need;
+                if (need < 1) limiting = true;
+            }
+            if (limiting)
+            {
+                // Ramp down over 5 ms ahead of each peak, then let go over 80 ms.
+                float attack = 1f / Math.Max(1, rate * 5 / 1000), release = 1f / (rate * 0.08f);
+                for (int f = total - 2; f >= 0; f--) g[f] = Math.Min(g[f], g[f + 1] + attack);
+                for (int f = 1; f < total; f++) g[f] = Math.Min(g[f], g[f - 1] + release);
+            }
+            for (int f = 0; f < total; f++)
+            {
+                float k = gain * g[f];
+                for (int c = 0; c < channels; c++)
+                {
+                    int i = f * channels + c;
+                    samples[i] = (short)Math.Max(-32768, Math.Min(32767, Math.Round(samples[i] * k)));
+                }
+            }
+        }
+
+        // A song's loudness in dB below full scale: its average power over 0.4 s windows, leaving out near-silent
+        // windows (20 dB under the average) so quiet intros and gaps don't count.
+        public static float LoudnessDb(short[] samples, int channels, int rate)
+        {
+            int win = Math.Max(1, rate * 4 / 10) * channels;
+            var power = new List<double>();
+            double sum = 0;
+            for (int s = 0; s + win <= samples.Length; s += win)
+            {
+                double p = 0;
+                int n = 0;
+                for (int i = s; i < s + win; i += 3) { double x = samples[i] / 32768.0; p += x * x; n++; }
+                p /= n;
+                power.Add(p);
+                sum += p;
+            }
+            if (power.Count == 0 || sum <= 0) return float.NegativeInfinity;
+            double gate = sum / power.Count * 0.01, kept = 0;
+            int count = 0;
+            foreach (double p in power) if (p > gate) { kept += p; count++; }
+            return (float)(10 * Math.Log10(kept / count));
+        }
+
+        // Smooths the jump from a song's end back to its start (user, 2026-12-10: some songs clicked or dropped out
+        // there). The song's last stretch is mixed with its first stretch, the end fading out over it, and the loop
+        // resumes just past that stretch, so the first play is untouched and every repeat is seamless. A song that
+        // fades in (quiet first moments) keeps its own fade-in as the incoming half and overlaps for as long as the
+        // fade lasts, up to 2.5 s; a song that starts at full volume gets a short 60 ms equal-power crossfade.
+        // Returns the sample index the loop resumes at; changes the samples in place.
+        public static int PrepareLoop(short[] samples, int channels, int rate)
+        {
+            if (samples == null || channels <= 0 || rate <= 0) return 0;
+            int total = samples.Length / channels;
+            int fadeIn = FadeInFrames(samples, channels, rate);
+            bool ownFade = fadeIn > 0;
+            int overlap = ownFade ? fadeIn : rate * 60 / 1000;
+            if (overlap <= 0 || overlap * 3 > total) return 0;
+            int tail = total - overlap;
+            for (int f = 0; f < overlap; f++)
+            {
+                double t = (f + 0.5) / overlap;
+                double outgoing = Math.Cos(t * Math.PI / 2), incoming = ownFade ? 1 : Math.Sin(t * Math.PI / 2);
+                for (int c = 0; c < channels; c++)
+                {
+                    int i = (tail + f) * channels + c;
+                    double v = samples[i] * outgoing + samples[f * channels + c] * incoming;
+                    samples[i] = (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, Math.Round(v)));
+                }
+            }
+            return overlap * channels;
+        }
+
+        // How long the song takes to reach its usual loudness: 0 if it starts there. Loudness is measured over
+        // half-second windows every 50 ms and compared with the song's median window; capped at 2.5 s.
+        static int FadeInFrames(short[] samples, int channels, int rate)
+        {
+            int total = samples.Length / channels, window = rate / 2, hop = rate / 20;
+            if (total < window * 4) return 0;
+            var levels = new System.Collections.Generic.List<double>();
+            for (int start = 0; start + window <= total; start += hop)
+            {
+                double sum = 0;
+                for (int f = start; f < start + window; f += 4)
+                    for (int c = 0; c < channels; c++) { double v = samples[f * channels + c]; sum += v * v; }
+                levels.Add(sum);
+            }
+            var sorted = new System.Collections.Generic.List<double>(levels);
+            sorted.Sort();
+            double target = sorted[sorted.Count / 2] * 0.64; // 80 % of the median loudness, as power
+            int cap = rate * 5 / 2;
+            for (int k = 0; k < levels.Count; k++)
+            {
+                if (levels[k] < target) continue;
+                // The window that reaches it starts here; the fade is done by the window's middle.
+                int frames = k == 0 ? 0 : k * hop + window / 2;
+                return Math.Min(frames, cap);
+            }
+            return 0;
+        }
+
+        internal static Stream Open(string file)
         {
             if (file == null) return null;
             if (Platform.OpenMusicFile != null) return Platform.OpenMusicFile(file);

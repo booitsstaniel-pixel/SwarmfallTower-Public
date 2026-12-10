@@ -91,6 +91,7 @@ namespace Swarmfall
             if (e.KeyCode == Keys.F11)
             {
                 ToggleFullscreen();
+                Settings.Save();
             }
             else if (Target != null)
             {
@@ -126,9 +127,33 @@ namespace Swarmfall
             base.OnDeactivate(e);
         }
 
+        // Options and F11: a window of this client size, or fullscreen.
+        public void ApplyDisplay(int width, int height, bool full)
+        {
+            if (full != fullscreen) ToggleFullscreen();
+            if (full || width <= 0 || height <= 0) return;
+            if (WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
+            ClientSize = new Size(width, height);
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            Location = new Point(area.Left + Math.Max(0, (area.Width - Width) / 2), area.Top + Math.Max(0, (area.Height - Height) / 2));
+        }
+
+        // Common window sizes whose whole window (borders included) fits on this screen.
+        public int[][] FittingSizes()
+        {
+            int[][] all = { new[] { 1280, 720 }, new[] { 1280, 760 }, new[] { 1366, 768 }, new[] { 1600, 900 }, new[] { 1920, 1080 }, new[] { 2560, 1440 }, new[] { 3840, 2160 } };
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            int borderW = Width - ClientSize.Width, borderH = Height - ClientSize.Height;
+            var fit = new System.Collections.Generic.List<int[]>();
+            foreach (int[] s in all) if (s[0] + borderW <= area.Width && s[1] + borderH <= area.Height) fit.Add(s);
+            if (fit.Count == 0) fit.Add(all[0]);
+            return fit.ToArray();
+        }
+
         void ToggleFullscreen()
         {
             fullscreen = !fullscreen;
+            Settings.Fullscreen = fullscreen;
             if (fullscreen)
             {
                 savedStyle = FormBorderStyle;
@@ -246,7 +271,22 @@ namespace Swarmfall
                 // Test scripts get a throwaway profile, so they can never change the player's real save.
                 bool scripted = Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
                 if (!scripted) Music.Shared.Start();
-                Profile profile = scripted ? Profile.InMemory() : Profile.Load(Arg(args, "--save") ?? Profile.DefaultPath());
+                string savePath = Arg(args, "--save") ?? Profile.DefaultPath();
+                Profile profile = scripted ? Profile.InMemory() : Profile.Load(savePath);
+                // Options and the run left to continue live beside the save. Scripts use neither, and skip the title.
+                Platform.SkipTitle = scripted;
+                if (!scripted)
+                {
+                    string dir = Path.GetDirectoryName(Path.GetFullPath(savePath));
+                    Settings.Load(Path.Combine(dir, "settings.txt"));
+                    RunSave.Path = Path.Combine(dir, "run.txt");
+                    Platform.DefaultWidth = window.ClientSize.Width;
+                    Platform.DefaultHeight = window.ClientSize.Height;
+                    Platform.DisplaySizes = window.FittingSizes();
+                    Platform.SetDisplay = window.ApplyDisplay;
+                    Platform.Quit = window.Close;
+                    window.ApplyDisplay(Settings.Width, Settings.Height, Settings.Fullscreen);
+                }
                 // Other scripts skip the first-launch window and can show any starter.
                 if (scripted && Arg(args, "--starter-shots") == null)
                 {
@@ -316,6 +356,8 @@ namespace Swarmfall
                 window.Present();
                 run.Input.EndFrame();
             }
+            // Closing the window or quitting to the menu mid-run keeps the run for Continue Run.
+            if (script == null) RunSave.Save(run);
             run.Audio.Dispose();
             run.Hud.ReleaseGraphics();
             renderer.Release();

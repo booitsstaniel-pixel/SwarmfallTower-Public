@@ -117,6 +117,9 @@ namespace Swarmfall
         {
             this.run = run;
             for (int i = 0; i < TextPool; i++) texts[i] = new FloatText();
+            screen = Platform.SkipTitle || Platform.OpenRoster ? MenuScreen.Roster : MenuScreen.Title;
+            Platform.OpenRoster = false;
+            RunSave.Refresh();
         }
 
         public void Text(float x, float y, float z, string value, int cls)
@@ -369,7 +372,8 @@ namespace Swarmfall
             switch (run.State)
             {
                 case GameState.Menu:
-                    DrawMenu();
+                    if (screen == MenuScreen.Roster) DrawMenu();
+                    else DrawTitle();
                     return;
                 default:
                     DrawGameHud();
@@ -381,6 +385,167 @@ namespace Swarmfall
         }
 
         void Dim(float a = 0.62f) { Rect(0, 0, w, h, 0x0d081c, a); }
+
+        // ---- Title screen and options (user, 2026-12-10) ----
+
+        enum MenuScreen { Title, ConfirmNew, Options, Roster }
+        MenuScreen screen;
+        // Static so a failed Continue's message survives the fresh run that replaces the half-loaded one.
+        static string titleError;
+        public bool OnTitle { get { return run.State == GameState.Menu && screen != MenuScreen.Roster; } }
+
+        public void EscapeMenu() { if (screen != MenuScreen.Title) Back(); }
+
+        // Esc or Android's Back on the menus: one screen back towards the title.
+        public void Back()
+        {
+            if (screen == MenuScreen.Options) Settings.Save();
+            screen = MenuScreen.Title;
+            selected = null;
+            RunSave.Refresh();
+        }
+
+        const float TitleButtonW = 340, TitleButtonH = 58, TitleGap = 16;
+
+        // Pixel position of a title button (0 Start, 1 Continue, 2 Options, 3 Quit), for scripts and tests.
+        public void TitleButtonPoint(int k, out int px, out int py)
+        {
+            px = (int)(w / 2 * scale);
+            py = (int)((TitleButtonsTop + k * (TitleButtonH + TitleGap) + TitleButtonH / 2) * scale);
+        }
+        float TitleButtonsTop { get { return M.Max(220, h * 0.42f); } }
+
+        void DrawTitle()
+        {
+            Dim(0.55f);
+            float cx = w / 2;
+            float top = TitleButtonsTop;
+            Label(huge, "Swarmfall Tower", cx, top - 170, Gold, 1, 5, 1, Ember);
+            if (screen == MenuScreen.Options) { DrawOptions(); return; }
+            if (screen == MenuScreen.ConfirmNew) { DrawConfirmNew(); return; }
+            float x = cx - TitleButtonW / 2, step = TitleButtonH + TitleGap;
+            if (Button("Start Run", x, top, TitleButtonW, TitleButtonH, true))
+            {
+                run.Audio.Coin();
+                titleError = null;
+                screen = RunSave.Available ? MenuScreen.ConfirmNew : MenuScreen.Roster;
+            }
+            // Greyed and see-through when no run was left early.
+            if (Button("Continue Run", x, top + step, TitleButtonW, TitleButtonH, false, RunSave.Available))
+            {
+                string error;
+                if (RunSave.Continue(run, out error))
+                {
+                    run.Audio.LevelUp();
+                    screen = MenuScreen.Roster;
+                }
+                else
+                {
+                    titleError = error;
+                    // Whatever was half loaded is thrown away with this run.
+                    if (run.Player != null) { Platform.Restart = true; }
+                }
+            }
+            if (RunSave.Available && RunSave.Summary != null) Label(small, RunSave.Summary, cx, top + step + TitleButtonH + 2, Muted, 1);
+            if (Button("Options", x, top + step * 2 + 18, TitleButtonW, TitleButtonH, false)) { run.Audio.Coin(); screen = MenuScreen.Options; }
+            if (Button("Quit", x, top + step * 3 + 18, TitleButtonW, TitleButtonH, false))
+            {
+                Settings.Save();
+                if (Platform.Quit != null) Platform.Quit();
+            }
+            if (titleError != null) Wrapped(small, titleError, cx, top + step * 4 + 30, w - 80, Danger, 1);
+            else if (run.Profile.Warning != null) Wrapped(small, run.Profile.Warning, cx, top + step * 4 + 30, w - 80, Danger, 1);
+        }
+
+        void DrawConfirmNew()
+        {
+            float cx = w / 2, top = TitleButtonsTop;
+            float pw = 520, ph = 200, px = cx - pw / 2, py = top - 10;
+            Rect(px, py, pw, ph, Panel, 0.97f);
+            Border(px, py, pw, ph, 2, Gold);
+            Label(medium, "Start a new run?", cx, py + 20, TextCol, 1);
+            Wrapped(small, "Your saved run (" + (RunSave.Summary ?? "in progress") + ") will be lost when the new one begins.", cx, py + 58, pw - 40, Muted, 1);
+            if (Button("Start new run", px + 30, py + ph - 70, 210, 50, true)) { run.Audio.Coin(); screen = MenuScreen.Roster; }
+            if (Button("Keep it", px + pw - 240, py + ph - 70, 210, 50, false)) screen = MenuScreen.Title;
+        }
+
+        const float OptionsW = 640, SliderW = 280, RowH = 54;
+
+        void DrawOptions()
+        {
+            float cx = w / 2, top = TitleButtonsTop - 40;
+            bool display = Platform.SetDisplay != null;
+            float ph = 120 + RowH * (display ? 5 : 3);
+            float px = cx - OptionsW / 2;
+            Rect(px, top, OptionsW, ph, Panel, 0.97f);
+            Border(px, top, OptionsW, ph, 2, Line);
+            Label(medium, "Options", cx, top + 14, TextCol, 1);
+            float y = top + 60;
+            float v;
+            if (Slider("Volume", Settings.Volume, px, y, out v)) Settings.Volume = v;
+            y += RowH;
+            if (Slider("Music", Settings.MusicLevel, px, y, out v)) Settings.MusicLevel = v;
+            y += RowH;
+            if (Slider("Sound effects", Settings.EffectsLevel, px, y, out v)) { Settings.EffectsLevel = v; run.Audio.Coin(); }
+            y += RowH;
+            if (display) DrawDisplayRows(px, ref y);
+            if (Button("Back", cx - 90, top + ph - 58, 180, 46, true)) { run.Audio.Coin(); Back(); }
+        }
+
+        // A labelled 0 to 100% slider: click or tap the bar to set it, or step 5% with the - and + buttons.
+        bool Slider(string label, float value, float px, float y, out float result)
+        {
+            result = value;
+            Label(small, label, px + 30, y + 12, TextCol);
+            float bx = px + 210, by = y + 10, bh = 24;
+            if (Button("-", bx - 6 - 36, by - 6, 36, 36, false)) { result = M.Max(0, Snap(value - 0.05f)); return true; }
+            Rect(bx, by, SliderW, bh, Ink);
+            Rect(bx + 3, by + 3, (SliderW - 6) * value, bh - 6, Gold);
+            Border(bx, by, SliderW, bh, 2, Hover(bx, by - 8, SliderW, bh + 16) ? Gold : Line);
+            if (Button("+", bx + SliderW + 6, by - 6, 36, 36, false)) { result = M.Min(1, Snap(value + 0.05f)); return true; }
+            Label(small, (int)Math.Round(value * 100) + "%", px + OptionsW - 30, y + 12, Muted, 2);
+            if (Clicked(bx - 4, by - 8, SliderW + 8, bh + 16))
+            {
+                result = Snap(M.Clamp((mx - bx) / SliderW, 0, 1));
+                return true;
+            }
+            return false;
+        }
+
+        static float Snap(float v) { return (float)Math.Round(v * 20) / 20; }
+
+        void DrawDisplayRows(float px, ref float y)
+        {
+            int[][] sizes = Platform.DisplaySizes;
+            int cw = Settings.Width > 0 ? Settings.Width : Platform.DefaultWidth, ch = Settings.Height > 0 ? Settings.Height : Platform.DefaultHeight;
+            int at = -1;
+            for (int k = 0; k < sizes.Length; k++) if (sizes[k][0] == cw && sizes[k][1] == ch) at = k;
+            bool windowed = !Settings.Fullscreen;
+            Label(small, "Window size", px + 30, y + 12, windowed ? TextCol : Muted);
+            float bx = px + 210;
+            int pick = -2;
+            if (Button("<", bx - 42, y + 4, 36, 36, false, windowed && sizes.Length > 0)) pick = at < 0 ? 0 : (at + sizes.Length - 1) % sizes.Length;
+            Rect(bx, y + 4, SliderW, 36, Ink, windowed ? 1 : 0.4f);
+            Label(small, cw + " × " + ch, bx + SliderW / 2, y + 12, windowed ? TextCol : Muted, 1);
+            if (Button(">", bx + SliderW + 6, y + 4, 36, 36, false, windowed && sizes.Length > 0)) pick = at < 0 ? 0 : (at + 1) % sizes.Length;
+            if (pick >= 0)
+            {
+                Settings.Width = sizes[pick][0];
+                Settings.Height = sizes[pick][1];
+                Platform.SetDisplay(Settings.Width, Settings.Height, false);
+                Settings.Save();
+            }
+            y += RowH;
+            Label(small, "Fullscreen", px + 30, y + 12, TextCol);
+            if (Button(Settings.Fullscreen ? "On" : "Off", bx, y + 4, 120, 36, Settings.Fullscreen))
+            {
+                Settings.Fullscreen = !Settings.Fullscreen;
+                Platform.SetDisplay(cw, ch, Settings.Fullscreen);
+                Settings.Save();
+            }
+            Label(small, "F11 also switches", bx + 140, y + 12, Muted);
+            y += RowH;
+        }
 
         // ---- Roster menu ----
 
@@ -659,6 +824,7 @@ namespace Swarmfall
             Label(small, (run.Mode == GameMode.Survival ? "One map, a boss every 5 minutes, and a horde that never stops. How long can you last?" : "Cross three open zones, each with a guardian to beat.") + " Your moves fire on their own, so your job is to explore, build, and stay alive.", cx, 78, TextCol, 1);
             Label(small, "Shards " + profile.Get("shards") + "  ·  Roster " + profile.OwnedCount() + " of " + Data.Partners.Length + "  ·  Runs " + profile.Get("runs") + "  ·  Clears " + profile.Get("wins") + "  ·  Knockouts " + profile.Get("kills") + "  ·  Best level " + profile.Get("bestLevel") + (profile.Get("survivalBest") > 0 ? "  ·  Best Survival " + Clock(profile.Get("survivalBest")) : ""), cx, 108, Gold, 1);
             float tabX = RosterX(0);
+            if (Button("< Title", 16, 16, 110, 36, false)) Back();
             if (Button(menuLab ? "Roster" : "Roster (open)", tabX, TabY, TabW, TabH, false)) menuLab = false;
             if (Button(menuLab ? "Lab (open)" : "Lab", tabX + TabW + 8, TabY, TabW, TabH, false)) menuLab = true;
             if (Platform.CanSelfUpdate) UpdateButton();
@@ -1044,7 +1210,7 @@ namespace Swarmfall
             y += small.LineHeight + 22;
 
             var moves = new List<string>();
-            foreach (Move m in p.Moves) moves.Add(m.Def.Name + (m.Def.Kind == Kind.Fusion ? " Star " : " Lv ") + m.Level + " · " + (m.Def.Cd * m.Mods.Cd / s.Haste).ToString("0.00") + "s");
+            foreach (Move m in p.Moves) moves.Add(m.Def.Name + (m.Def.Kind == Kind.Fusion ? " Star " : " Lv ") + m.Level + " · " + Moves.Cooldown(m, s).ToString("0.00") + "s" + (Moves.Cooldown(m, s) <= (m.Def.Kind == Kind.Fusion ? Moves.MinFusionCooldown : Moves.MinCooldown) + 0.0001f ? " (min)" : ""));
             var vitamins = new List<string>();
             foreach (PassiveDef d in Data.Passives)
             {
@@ -1069,7 +1235,12 @@ namespace Swarmfall
             float by = h - 90;
             if (Button("Evolve", cx - 80, by - 54, 160, 42, false, p.EvolutionOptions().Count > 0)) { run.OfferEvolution(); return; }
             if (Button("Resume", cx - 170, by, 160, 46, true)) run.Resume();
-            if (Button("Quit to menu", cx + 10, by, 160, 46, false)) Platform.Restart = true;
+            if (Button("Quit to menu", cx + 10, by, 160, 46, false))
+            {
+                // Kept for Continue Run on the title.
+                RunSave.Save(run);
+                Platform.Restart = true;
+            }
         }
 
         void DrawEnd()
@@ -1090,7 +1261,11 @@ namespace Swarmfall
                 y += small.LineHeight + 2;
             }
             y += 14;
-            if (Button("Back to roster", cx - 100, y, 200, 46, true)) Platform.Restart = true;
+            if (Button("Back to roster", cx - 100, y, 200, 46, true))
+            {
+                Platform.OpenRoster = true;
+                Platform.Restart = true;
+            }
         }
     }
 }

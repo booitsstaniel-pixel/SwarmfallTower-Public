@@ -23,6 +23,8 @@ namespace Swarmfall
         const float PodRadius = 13;
         readonly Run run;
         public readonly List<Encounter> Items = new List<Encounter>();
+        // How many came from the zone's own layout; later ones (dropped chests) are added during play.
+        public int Placed;
 
         public Encounters(Run run) { this.run = run; }
 

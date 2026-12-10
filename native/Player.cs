@@ -10,6 +10,9 @@ namespace Swarmfall
         public int MoveSlots = 3, VitaminSlots = 3, CardOptions = 3;
         public float JumpHeight = 1, ExtraJumps, ExtraShots, CritDmg = 2, Lifesteal, Thorns, GoldGain = 1, Revives, UltRate = 1, MoveCap;
 
+        // Every stat Get and Set know, for saving a run.
+        public static readonly string[] Names = { "might", "focus", "will", "haste", "area", "duration", "speed", "maxHp", "regen", "armor", "magnet", "crit", "xpGain", "luck", "jumpHeight", "extraJumps", "extraShots", "critDmg", "lifesteal", "thorns", "goldGain", "revives", "ultRate", "moveCap" };
+
         public float Get(string stat)
         {
             switch (stat)
@@ -207,6 +210,13 @@ namespace Swarmfall
         // The attacker's half of the damage formula for an attack of this power, at your level.
         public float Attack(float power, bool special) { return Data.Attack(Level, power, Stats.Power(special)); }
 
+        // Same-type bonus (user, 2026-12-10): a move of one of the creature's own types hits 25% harder.
+        public const float SameTypeMult = 1.25f;
+        public const float JumpCap = 2;
+        // Jump height gained past the cap, saved toward the next extra jump.
+        public float JumpBank;
+                public float SameTypeBonus(string elem) { return elem != null && (elem == Elem || elem == SecondElem) ? SameTypeMult : 1; }
+
         public void AddStat(string stat, bool mul, float amount)
         {
             // "power" is all damage (Might and Focus), "guard" is all defense (Armor and Will).
@@ -214,6 +224,18 @@ namespace Swarmfall
             if (stat == "guard") { AddStat("armor", mul, amount); AddStat("will", mul, amount); return; }
             float before = Stats.Get(stat);
             float after = mul ? before * (1 + amount) : before + amount;
+            if (stat == "jumpHeight" && after > JumpCap)
+            {
+                // Jump height stops at 200%; every further 100% becomes an extra air jump (user, 2026-12-10).
+                JumpBank += after - Math.Max(before, JumpCap);
+                after = JumpCap;
+                while (JumpBank >= 1)
+                {
+                    JumpBank -= 1;
+                    Stats.ExtraJumps += 1;
+                    run.Hud.Toast("Jump height maxed: +1 air jump");
+                }
+            }
             Stats.Set(stat, after);
             if (stat == "maxHp")
             {
@@ -222,7 +244,7 @@ namespace Swarmfall
             }
         }
 
-        public void AddItem(ItemDef def)
+        public void AddItem(ItemDef def, float mult = 1)
         {
             ItemCounts[def.Id] = ItemCount(def.Id) + 1;
             foreach (StatChange c in def.Stats)
@@ -236,7 +258,7 @@ namespace Swarmfall
                 }
                 else
                 {
-                    AddStat(c.Stat, c.Mul, c.Value);
+                    AddStat(c.Stat, c.Mul, c.Value * mult);
                 }
             }
         }
@@ -255,7 +277,7 @@ namespace Swarmfall
 
         public List<Drone> Allies() { return Drones.FindAll(d => d.IsAlly); }
 
-        public void AddAlly(EnemyDef def)
+        public void AddAlly(EnemyDef def, bool applyBonus = true)
         {
             AllyBonus bonus = Data.AllyBonusFor(def.Elem);
             Drones.Add(new Drone
@@ -263,7 +285,103 @@ namespace Swarmfall
                 X = X, Y = Y, Z = Z, Angle = Drones.Count * 2, Name = def.Name, Elem = def.Elem, FrameId = def.Id, IsAlly = true,
                 Flying = (def.Flags & Flag.Flying) != 0, Size = M.Clamp(def.Size * 1.1f, 1.5f, 2.6f), Bonus = bonus.Stat, BonusText = bonus.Text,
             });
-            AddStat(bonus.Stat.Stat, bonus.Stat.Mul, bonus.Stat.Value);
+            if (applyBonus) AddStat(bonus.Stat.Stat, bonus.Stat.Mul, bonus.Stat.Value);
+        }
+
+        // ---- Saved runs (RunSave.cs) ----
+
+        public void WriteSave(SaveWriter w)
+        {
+            w.Put("partner", Partner.Id);
+            var path = new List<string>();
+            foreach (Stage st in Stages) path.Add(st.Id);
+            w.Put("stages", string.Join(" ", path.ToArray()));
+            w.Put("stage-index", StageIndex);
+            w.Put("stage-name", Stage.Name.Replace(' ', '_'));
+            w.Put("level", Level);
+            w.Put("xp", Xp);
+            w.Put("xp-next", XpNext);
+            w.Put("hp", Hp);
+            w.Put("ult", Ult);
+            w.Put("jump-bank", JumpBank);
+            w.Put("tools", Refreshes, Skips, Banishes);
+            w.Put("haze", mercuricHazeLearned);
+            if (evolutionOffered != null) w.Put("evolution-offered", evolutionOffered.Replace(' ', '_'));
+            if (consumeOffered != null) w.Put("consume-offered", consumeOffered.Replace(' ', '_'));
+            foreach (string name in Stats.Names) w.Put("stat", name, Stats.Get(name));
+            w.Put("slots", Stats.MoveSlots, Stats.VitaminSlots, Stats.CardOptions);
+            foreach (Move m in Moves)
+                w.Put("move", m.Def.Id, m.Level, m.Mods.Dmg, m.Mods.Cd, m.Mods.Area, m.Mods.Speed, m.Mods.Dur, m.Mods.Crit, m.Mods.Count, m.Mods.Pierce);
+            foreach (var kv in Picks) w.Put("vitamin", kv.Key, kv.Value);
+            foreach (var kv in ItemCounts) w.Put("item", kv.Key, kv.Value);
+            foreach (var kv in ElemBonus) w.Put("elem", kv.Key, kv.Value);
+            foreach (string id in Fused) w.Put("fused", id);
+            foreach (string key in Banished) w.Put("banished", key);
+            foreach (Drone d in Drones)
+            {
+                if (d.IsAlly) w.Put("ally", d.FrameId);
+                else w.Put("fossil");
+            }
+        }
+
+        public void ReadSave(SaveReader r)
+        {
+            string[] path = r.One("stages");
+            var all = Partner.AllStages();
+            var stages = new Stage[path.Length];
+            for (int k = 0; k < path.Length; k++)
+            {
+                stages[k] = k == 0 ? Stages[0] : all.Find(s => s.Id == path[k]);
+                if (stages[k] == null) throw new FormatException("The saved run has an unknown stage: " + path[k]);
+            }
+            Stages = stages;
+            StageIndex = (int)M.Clamp(r.I("stage-index"), 0, stages.Length - 1);
+            Level = Math.Max(1, r.I("level"));
+            Xp = r.F("xp");
+            XpNext = r.I("xp-next");
+            JumpBank = r.F("jump-bank");
+            string[] tools = r.One("tools");
+            Refreshes = (int)SaveReader.Num(tools[0]);
+            Skips = (int)SaveReader.Num(tools[1]);
+            Banishes = (int)SaveReader.Num(tools[2]);
+            mercuricHazeLearned = r.B("haze");
+            evolutionOffered = r.Has("evolution-offered") ? r.S("evolution-offered").Replace('_', ' ') : null;
+            consumeOffered = r.Has("consume-offered") ? r.S("consume-offered").Replace('_', ' ') : null;
+            foreach (string[] a in r.All("stat")) Stats.Set(a[0], SaveReader.Num(a[1]));
+            string[] slots = r.One("slots");
+            Stats.MoveSlots = (int)SaveReader.Num(slots[0]);
+            Stats.VitaminSlots = (int)SaveReader.Num(slots[1]);
+            Stats.CardOptions = (int)SaveReader.Num(slots[2]);
+            Moves.Clear();
+            foreach (string[] a in r.All("move"))
+            {
+                MoveDef def = Data.AnyMove(a[0]);
+                var mods = new MoveMods
+                {
+                    Dmg = SaveReader.Num(a[2]), Cd = SaveReader.Num(a[3]), Area = SaveReader.Num(a[4]), Speed = SaveReader.Num(a[5]),
+                    Dur = SaveReader.Num(a[6]), Crit = SaveReader.Num(a[7]), Count = (int)SaveReader.Num(a[8]), Pierce = (int)SaveReader.Num(a[9]),
+                };
+                Moves.Add(new Move(def.Id, def, mods) { Level = (int)SaveReader.Num(a[1]) });
+            }
+            Picks.Clear();
+            foreach (string[] a in r.All("vitamin")) Picks[a[0]] = (int)SaveReader.Num(a[1]);
+            ItemCounts.Clear();
+            foreach (string[] a in r.All("item")) ItemCounts[a[0]] = (int)SaveReader.Num(a[1]);
+            ElemBonus.Clear();
+            foreach (string[] a in r.All("elem")) ElemBonus[a[0]] = SaveReader.Num(a[1]);
+            Fused.Clear();
+            foreach (string[] a in r.All("fused")) Fused.Add(a[0]);
+            Banished.Clear();
+            foreach (string[] a in r.All("banished")) Banished.Add(a[0]);
+            Drones.Clear();
+            foreach (string[] a in r.All("fossil")) AddDrone();
+            foreach (string[] a in r.All("ally"))
+            {
+                EnemyDef def = run.Roster.WildDef(a[0]) ?? Array.Find(Data.Enemies, e => e.Id == a[0]);
+                if (def != null) AddAlly(def, false);
+            }
+            Hp = M.Clamp(r.F("hp"), 1, Stats.MaxHp);
+            Ult = M.Clamp(r.F("ult"), 0, 1);
         }
 
         public void RemoveAlly(Drone ally)

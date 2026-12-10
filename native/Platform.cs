@@ -47,6 +47,16 @@ namespace Swarmfall
         public static Func<string, System.IO.Stream> OpenMusicFile;
         // Set by "Quit to menu": the shell throws the run away and starts a fresh one on the menu.
         public static bool Restart;
+        // The title screen's Quit (user, 2026-12-10): closes the window, or finishes the Android activity.
+        public static Action Quit;
+        // Window size and fullscreen for Options: (width, height, fullscreen). Null where there are no windows (Android),
+        // which hides those options. DisplaySizes lists the window sizes that fit this screen.
+        public static Action<int, int, bool> SetDisplay;
+        public static int[][] DisplaySizes = new int[0][];
+        public static int DefaultWidth = 1280, DefaultHeight = 760;
+        // The next menu opens on the roster rather than the title (after a run ends). SkipTitle keeps the title away
+        // for test scripts.
+        public static bool OpenRoster, SkipTitle;
 
         public static Pixels Decode(Stream data, string source)
         {

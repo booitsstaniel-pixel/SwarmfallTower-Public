@@ -196,8 +196,22 @@ namespace Swarmfall
 
         // Frees this renderer's textures and world lists. Called when "Quit to menu" replaces the run and its
         // renderer; without it every return to the menu kept the old atlas pages (16 MB each) on the GPU. Not for
-        // a lost GL context (Android), where the old names are already gone.
-        public void Release()
+        // a lost GL context (Android), where the old names are already gone: pass contextLost and only the pinned
+        // batches are freed.
+        public void Release(bool contextLost = false)
+        {
+            if (!contextLost) DeleteGl();
+            // Every Batch and Batch[] field, so a batch added later can't be forgotten here.
+            foreach (FieldInfo f in typeof(Renderer).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
+            {
+                var one = f.GetValue(this) as Batch;
+                if (one != null) one.Free();
+                var many = f.GetValue(this) as Batch[];
+                if (many != null) foreach (Batch b in many) if (b != null) b.Free();
+            }
+        }
+
+        void DeleteGl()
         {
             for (int i = 0; i < atlasTextures.Length; i++) Gl.DeleteTextures(1, ref atlasTextures[i]);
             uint[] props = { greedTexture, digTexture, podTexture, merchantTexture, chargeTexture, chargeMarkerTexture, chargeGlowTexture };
@@ -208,14 +222,6 @@ namespace Swarmfall
                 Gl.DeleteLists(solidList, 1);
                 Gl.DeleteTextures(1, ref tileTexture);
                 groundList = solidList = tileTexture = 0;
-            }
-            // Every Batch and Batch[] field, so a batch added later can't be forgotten here.
-            foreach (FieldInfo f in typeof(Renderer).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
-            {
-                var one = f.GetValue(this) as Batch;
-                if (one != null) one.Free();
-                var many = f.GetValue(this) as Batch[];
-                if (many != null) foreach (Batch b in many) if (b != null) b.Free();
             }
         }
 
@@ -584,10 +590,11 @@ namespace Swarmfall
                 float size = 2.4f;
                 switch (o.Type)
                 {
-                    case EncKind.Chest: frame = chestFrame; size = 2.1f; break;
-                    case EncKind.Cursed: frame = cursedFrame; size = 2.1f; break;
-                    case EncKind.TradeAltar: frame = tradeFrame; size = 3.2f; break;
-                    case EncKind.Risk: frame = riskFrame; size = 3.2f; break;
+                    // Chests a little smaller and the two altars bigger (user, 2026-12-10).
+                    case EncKind.Chest: frame = chestFrame; size = 1.85f; break;
+                    case EncKind.Cursed: frame = cursedFrame; size = 1.85f; break;
+                    case EncKind.TradeAltar: frame = tradeFrame; size = 3.8f; break;
+                    case EncKind.Risk: frame = riskFrame; size = 3.8f; break;
                     case EncKind.Charge: frame = chargeFrame; size = 3.2f; break;
                     case EncKind.Fossil: frame = fossilFrame; size = 4.2f; break;
                     case EncKind.Pod: frame = podFrame; size = 1.7f; break;
@@ -605,7 +612,7 @@ namespace Swarmfall
                 else if (o.Type == EncKind.Risk && greedTexture != 0)
                     Billboard(BlocksView(o.X, o.Z, size) ? greedGhosts : greedSprites, o.X, o.Y - size * 0.1f, o.Z, size, size, -1, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, BlocksView(o.X, o.Z, size) ? GhostAlpha : 1);
                 else if (BlocksView(o.X, o.Z, size)) Billboard(ghosts[Atlas.PageOf(frame)], o.X, o.Y - size * 0.1f, o.Z, size, size, frame, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, GhostAlpha);
-                else Sprite(o.X, o.Y - size * 0.1f, o.Z, size, size, frame, false, 0, o.Type == EncKind.Chest && o.Cost == 0 ? 1 : 0);
+                else Sprite(o.X, o.Y - size * 0.1f, o.Z, size, size, frame, false, 0, o.Type == EncKind.Chest && o.Cost == 0 ? 2 : 0); // free chests: gold outline
                 Shadow(o.X, o.Y, o.Z, size * 0.4f);
                 if (o.Type == EncKind.Charge) RingBand(o.X, o.Y, o.Z, Encounters.ChargeRingRadius, 0.05f + o.ChargeT * 0.2f, new Col(0xffd24a), 0.7f, 0);
             }

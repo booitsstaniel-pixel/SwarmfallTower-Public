@@ -173,6 +173,9 @@ namespace Swarmfall
         public string Id, Name, Tier, Desc;
         public int Max;
         public StatChange[] Stats;
+        // Rolled items take a rarity when offered, like vitamins: their stats are times the rarity's Mult, and {0}
+        // in Desc shows the first stat's rolled amount (user, 2026-12-10).
+        public bool Rolled;
     }
 
     // A permanent upgrade bought in the Lab with Shards. Stat is a Stats field, or a run tool handled in Player.ApplyUpgrades.
@@ -644,7 +647,7 @@ namespace Swarmfall
             new MoveDef { Id = "cyclone", Name = "Cyclone", Elem = "sky", Special = Spec, Kind = Kind.Vortex, Cd = 5.5f, Dmg = 6, Range = 17, Radius = 5, Dur = 2.6f, Desc = "A whirlwind that pulls enemies in and batters them." },
             new MoveDef { Id = "screech", Name = "Screech", Elem = "basic", Special = Spec, Kind = Kind.Nova, Cd = 5, Dmg = 11, Radius = 9, St = new Status(0, 0, 0.7f), Desc = "A piercing scream that stuns everything nearby." },
             // From the type designs (user, 2026-12-08/09; TYPE-STATUS-DESIGN.md), turned into real-time moves. Numbers are Claude's proposals.
-            new MoveDef { Id = "sap-bite", Name = "Sap Bite", Elem = "leaf", Special = Phys, Kind = Kind.Bolt, Cd = 0.8f, Dmg = 8, Range = 12, Speed = 22, St = new Status(0, 0, 0) { Drain = 0.25f }, Desc = "Sticky bites at the nearest enemy that heal you for a quarter of the damage." },
+            new MoveDef { Id = "sap-bite", Name = "Sap Bite", Elem = "leaf", Special = Phys, Kind = Kind.Bolt, Cd = 0.8f, Dmg = 8, Range = 12, Speed = 22, St = new Status(0, 0, 0) { Drain = 0.15f }, Desc = "Sticky bites at the nearest enemy that heal you for 15% of the damage." },
             new MoveDef { Id = "seed-bomb", Name = "Seed Bomb", Elem = "leaf", Special = Spec, Kind = Kind.Lob, Cd = 2.6f, Dmg = 22, Range = 15, Radius = 3.4f, St = new Status(0, 1.5f, 0), Desc = "Lobs a seed that bursts where it lands and tangles enemies, slowing them." },
             new MoveDef { Id = "hex", Name = "Hex", Elem = "spirit", Special = Spec, Kind = Kind.Bolt, Cd = 1, Dmg = 9, Range = 18, Speed = 18, St = new Status(0, 0, 0) { Exploit = 2 }, Desc = "A curse bolt that does double damage to enemies already burning, slowed, stunned or wet." },
             new MoveDef { Id = "steady-strike", Name = "Steady Strike", Elem = "basic", Special = Phys, Kind = Kind.Bolt, Cd = 0.9f, Dmg = 11, Range = 18, Speed = 30, Desc = "Plain, reliable, fast-flying strikes at the nearest enemy." },
@@ -658,6 +661,17 @@ namespace Swarmfall
             new MoveDef { Id = "gust", Name = "Gust", Elem = "sky", Special = Spec, Kind = Kind.Nova, Cd = 3, Dmg = 8, Radius = 7, Knock = 10, Desc = "A blast of wind that throws everything nearby far back." },
             new MoveDef { Id = "swoop", Name = "Swoop", Elem = "sky", Special = Phys, Kind = Kind.Charge, Cd = 3, Dmg = 24, Range = 9, Width = 1.3f, Speed = 36, Knock = 4, Pool = new[] { "dmg", "cd", "area" }, Desc = "Every few seconds you swoop forward, striking everything in your path." },
         };
+
+        // Any move a player can hold, fusions included, for loading a saved run.
+        public static MoveDef AnyMove(string id)
+        {
+            foreach (MoveDef m in MoveList) if (m.Id == id) return m;
+            foreach (MoveDef m in TypeFusions.Values) if (m.Id == id) return m;
+            foreach (MoveDef m in ReactionFusions.Values) if (m.Id == id) return m;
+            foreach (SignatureFusion s in Signature.Values) if (s.Def.Id == id) return s.Def;
+            if (GlitchFusion.Id == id) return GlitchFusion;
+            throw new FormatException("The saved run has an unknown move: " + id);
+        }
 
         public static MoveDef Move(string id)
         {
@@ -716,7 +730,8 @@ namespace Swarmfall
             Charm("venom-charm", "Toxic Charm", "venom"),
             Charm("basic-charm", "Basic Charm", "basic"),
             Charm("sky-charm", "Sky Charm", "sky"),
-            Item("leech-tooth", "Leech Tooth", "rare", 5, "Recover 0.8% of the damage you deal.", S("lifesteal", 0.008f)),
+            // 2% a tooth, so five Common teeth reach 10% lifesteal; rarer rolls go past that (user, 2026-12-10).
+            new ItemDef { Id = "leech-tooth", Name = "Leech Tooth", Tier = "rare", Max = 5, Rolled = true, Desc = "Recover {0} of the damage you deal.", Stats = new[] { S("lifesteal", 0.02f) } },
             Item("thorn-mail", "Thorn Mail", "rare", 5, "Enemies that touch you take 25 damage.", S("thorns", 25)),
             Item("spring-boots", "Spring Boots", "rare", 3, "+1 air jump and +15% jump height.", S("extraJumps", 1), X("jumpHeight", 0.15f)),
             Item("keen-scope", "Keen Scope", "rare", 5, "+8% crit chance and +30% crit damage.", S("crit", 0.08f), S("critDmg", 0.3f)),
@@ -885,12 +900,13 @@ namespace Swarmfall
         public static readonly MoveDef GlitchFusion = new MoveDef { Id = "glitch", Name = "Glitch", Elem = "spirit", Cd = 3, Tag = "Machine failure", Glitch = true, Kind = Kind.Fusion, Desc = "The machine failed. Each cast copies a random type fusion.", Parts = new MoveDef[0] };
 
         // Songs chosen by the user (2026-12-02): the title and menus play Castle type beat; each area has its own song.
+        // Moss Vault plays Jungle On Da Remix, the 90 s extension of Jungle on da beat (user, 2026-12-10).
         public const string MenuMusic = "castle-type-beat.wav";
 
         public static readonly Biome[] Biomes =
         {
             new Biome { Name = "Ashen Hollow", Music = "the-crystal-caves.wav", Sky = 0x1b1533, Fog = 0x241b44, FloorA = 0x4a3f7a, FloorB = 0x3b3166, Rim = 0x1d1838, Pillar = 0x37304f, Plinth = 0x54497c, Prop = 0x6a6280, Glow = 0xb98cff, HemiTop = 0xb7a8ff, HemiBot = 0x2a1f4a, Sun = 0xcab8ff, Sprite = 0xf2ecff },
-            new Biome { Name = "Moss Vault", Music = "jungle-on-da-beat.wav", Sky = 0x10261f, Fog = 0x173428, FloorA = 0x3f7a4c, FloorB = 0x33663f, Rim = 0x14281c, Pillar = 0x35503a, Plinth = 0x4f7a55, Prop = 0x5e6e4a, Glow = 0x9dff6a, HemiTop = 0xbfeeb0, HemiBot = 0x1a3320, Sun = 0xeaffc8, Sprite = 0xf4fff0 },
+            new Biome { Name = "Moss Vault", Music = "jungle-on-da-remix.wav", Sky = 0x10261f, Fog = 0x173428, FloorA = 0x3f7a4c, FloorB = 0x33663f, Rim = 0x14281c, Pillar = 0x35503a, Plinth = 0x4f7a55, Prop = 0x5e6e4a, Glow = 0x9dff6a, HemiTop = 0xbfeeb0, HemiBot = 0x1a3320, Sun = 0xeaffc8, Sprite = 0xf4fff0 },
             new Biome { Name = "Drowned Steps", Music = "drowned-steps.wav", Sky = 0x0d2233, Fog = 0x133147, FloorA = 0x2f6d8c, FloorB = 0x275c78, Rim = 0x0f2636, Pillar = 0x2a4c60, Plinth = 0x3f7a94, Prop = 0x4b6c7c, Glow = 0x5ae7ff, HemiTop = 0xa8e4ff, HemiBot = 0x133247, Sun = 0xd2f2ff, Sprite = 0xeef9ff },
             new Biome { Name = "Cinder Gate", Music = "badlands-trompin.wav", Sky = 0x2a120f, Fog = 0x3a1a14, FloorA = 0x8a4a33, FloorB = 0x743c2a, Rim = 0x2a1410, Pillar = 0x58342a, Plinth = 0x8c5a3e, Prop = 0x6e4b3c, Glow = 0xffa53b, HemiTop = 0xffc9a0, HemiBot = 0x3a1a10, Sun = 0xffe0b8, Sprite = 0xfff4ea },
         };

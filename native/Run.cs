@@ -60,7 +60,7 @@ namespace Swarmfall
         public float CamTx, CamTy, CamTz, Trauma, HitstopT, MenuT;
         public float ShakeX, ShakeY;
         public int TargetUid;
-        readonly int biomeOffset = M.RangeInt(0, Data.Biomes.Length);
+        int biomeOffset = M.RangeInt(0, Data.Biomes.Length);
         public bool WantsMouseLook;
 
         public readonly Profile Profile;
@@ -140,6 +140,8 @@ namespace Swarmfall
 
         public void Start(Partner partner)
         {
+            // A new run replaces any run left to continue.
+            RunSave.Delete();
             Player = new Player(this, partner);
             Profile.Add("runs");
             Profile.LastPartner = partner.Id;
@@ -159,6 +161,82 @@ namespace Swarmfall
             WantsMouseLook = true;
         }
 
+        // ---- Saved runs (RunSave.cs) ----
+
+        public void WriteSave(SaveWriter w)
+        {
+            w.Put("mode", (int)Mode);
+            w.Put("difficulty", DifficultyIndex);
+            w.Put("zone", Zone);
+            w.Put("biome", biomeOffset);
+            w.Put("time", Time);
+            w.Put("heat", Heat);
+            w.Put("loot", LootMult);
+            w.Put("money", Money);
+            w.Put("kills", Kills);
+            w.Put("shards", RunShards, shardCarry);
+            // A level-up card screen left open counts as a level still to choose.
+            w.Put("pending-levels", PendingLevels + (State == GameState.Choice && Hud.Opts != null && Hud.Opts.Tools ? 1 : 0));
+            w.Put("caught", Capture.Caught);
+            Director.WriteSave(w);
+            for (int i = 0; i < Encounters.Items.Count; i++)
+            {
+                Encounter o = Encounters.Items[i];
+                if (i >= Encounters.Placed)
+                {
+                    if (!o.Used && o.Type == EncKind.Chest) w.Put("dropped-chest", o.X, o.Z);
+                    continue;
+                }
+                if (o.Used) w.Put("used", i);
+                else if (o.Markup != 1) w.Put("markup", i, o.Markup);
+            }
+            Player.WriteSave(w);
+        }
+
+        public void ReadSave(SaveReader r)
+        {
+            Mode = (GameMode)r.I("mode");
+            DifficultyIndex = (int)M.Clamp(r.I("difficulty"), 0, Data.Difficulties.Length - 1);
+            biomeOffset = (int)M.Clamp(r.I("biome"), 0, Data.Biomes.Length - 1);
+            Partner partner = Array.Find(Data.Partners, p => p.Id == r.S("partner"));
+            if (partner == null) throw new FormatException("The saved run has an unknown creature: " + r.S("partner"));
+            Player = new Player(this, partner);
+            Player.ReadSave(r);
+            RunNews.Clear();
+            Time = r.F("time");
+            Heat = r.F("heat");
+            LootMult = r.F("loot");
+            Money = r.I("money");
+            Kills = r.I("kills");
+            string[] shards = r.One("shards");
+            RunShards = (int)SaveReader.Num(shards[0]);
+            shardCarry = SaveReader.Num(shards[1]);
+            PendingLevels = Math.Max(0, r.I("pending-levels"));
+            Capture.Caught = r.I("caught");
+            choices.Clear();
+            int zone = (int)M.Clamp(r.I("zone"), 1, Mode == GameMode.Survival ? 1 : Data.ZoneCount);
+            // Left after the guardian fell (portal open): carry on in the next zone.
+            bool next = Mode == GameMode.Classic && r.I("phase") == (int)Phase.Swarm && zone < Data.ZoneCount;
+            LoadZone(next ? zone + 1 : zone);
+            if (!next)
+            {
+                Director.ReadSave(r);
+                foreach (string[] a in r.All("used"))
+                {
+                    int i = (int)SaveReader.Num(a[0]);
+                    if (i >= 0 && i < Encounters.Items.Count) Encounters.Items[i].Used = true;
+                }
+                foreach (string[] a in r.All("markup"))
+                {
+                    int i = (int)SaveReader.Num(a[0]);
+                    if (i >= 0 && i < Encounters.Items.Count) Encounters.Items[i].Markup = SaveReader.Num(a[1]);
+                }
+                foreach (string[] a in r.All("dropped-chest")) Encounters.DropChest(SaveReader.Num(a[0]), SaveReader.Num(a[1]));
+            }
+            State = GameState.Paused;
+            WantsMouseLook = false;
+        }
+
         public void LoadZone(int n)
         {
             Zone = n;
@@ -174,6 +252,7 @@ namespace Swarmfall
             timers.Clear();
             Encounters.Populate(n, seed);
             if (Mode == GameMode.Survival) Encounters.Items.RemoveAll(o => o.Type == EncKind.Stone);
+            Encounters.Placed = Encounters.Items.Count;
             Director.Reset();
             Capture.Reset();
             Player p = Player;
@@ -200,6 +279,9 @@ namespace Swarmfall
             return price * (1 + (Zone - 1) * 0.35f);
         }
 
+        public const float MegaCritMult = 2;
+        float lastMegaText = -1;
+
         // All player damage goes through here, so crits, stats and on-hit items apply once.
         // amount is the attacker's half of the damage formula; the target's Armor or Will finishes it here.
         public bool DamageEnemy(int i, float amount, string elem, HitOpts opts)
@@ -208,8 +290,16 @@ namespace Swarmfall
             // An immune target takes nothing, so it can't react, crit or feed lifesteal.
             if (Enemies.TypeMultiplier(i, elem) == 0) return Enemies.Hit(i, amount, elem, opts);
             Stats stats = Player.Stats;
-            bool crit = M.Rand() < stats.Crit + opts.CritBonus;
-            float dmg = crit ? amount * stats.CritDmg : amount;
+            float critChance = stats.Crit + opts.CritBonus;
+            bool crit = M.Rand() < critChance;
+            // Crit chance past 100% is mega crit chance (user, 2026-12-10): a mega crit is twice a crit, x4 at the base x2.
+            bool mega = crit && critChance > 1 && M.Rand() < critChance - 1;
+            float dmg = mega ? amount * stats.CritDmg * MegaCritMult : crit ? amount * stats.CritDmg : amount;
+            if (mega && Time - lastMegaText > 0.35f)
+            {
+                lastMegaText = Time;
+                Hud.Text(Enemies.X[i], Enemies.Y[i] + Enemies.Hgt[i] + 1.6f, Enemies.Z[i], "Mega!", Hud.TextCrit);
+            }
             int bonk = Player.ItemCount("bonk-stick");
             if (bonk > 0 && M.Rand() < 0.03f * bonk)
             {
@@ -408,6 +498,7 @@ namespace Swarmfall
 
         public void OnPlayerDead()
         {
+            RunSave.Delete();
             State = GameState.Dead;
             WantsMouseLook = false;
             EarnZones();
@@ -419,6 +510,7 @@ namespace Swarmfall
         public void OnVictory()
         {
             if (State == GameState.Dead || State == GameState.Won) return;
+            RunSave.Delete();
             State = GameState.Won;
             WantsMouseLook = false;
             Profile.Add("wins");
@@ -509,7 +601,15 @@ namespace Swarmfall
         void OfferLevelUp()
         {
             Audio.LevelUp();
-            OpenChoice(new Choice { Title = "Level " + (Player.Level - PendingLevels + 1), Sub = "Choose one", Cards = Upgrades.RollLevelCards(Player), Tools = true });
+            List<Card> cards = Upgrades.RollLevelCards(Player);
+            if (cards.Count == 0)
+            {
+                // Everything is maxed: a small random stat bonus instead of a choice.
+                Hud.Toast("Level " + (Player.Level - PendingLevels + 1) + ": " + Upgrades.MaxedBonus(Player));
+                PendingLevels--;
+                return;
+            }
+            OpenChoice(new Choice { Title = "Level " + (Player.Level - PendingLevels + 1), Sub = "Choose one", Cards = cards, Tools = true });
             PendingLevels--;
         }
 
@@ -645,6 +745,7 @@ namespace Swarmfall
                 else Resume();
             }
             if (Input.WasPressed(GameButton.M)) Music.Shared.Muted = Audio.Muted = !Audio.Muted;
+            if (State == GameState.Menu && Input.WasPressed(GameButton.Escape)) Hud.EscapeMenu();
             if (State == GameState.Choice)
             {
                 if (Input.WasPressed(GameButton.D1)) Hud.ChooseVisibleCard(0);

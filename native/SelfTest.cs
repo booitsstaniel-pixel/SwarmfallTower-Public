@@ -163,7 +163,9 @@ namespace Swarmfall
             ok &= CheckTypeChart(report);
             ok &= CheckReactions(report);
             ok &= CheckDifficulty(report);
+            ok &= CheckBalanceRules(report);
             ok &= CheckSurvival(report);
+            ok &= CheckSettingsAndRunSave(report);
             ok &= CheckUpdater(report);
             report.AppendLine(ok ? "RESULT: PASS" : "RESULT: FAIL");
             File.WriteAllText(path, report.ToString());
@@ -255,11 +257,17 @@ namespace Swarmfall
             AdvanceChoosing(run, 120);
             ok &= Expect(run.Director.Phase == Phase.Swarm && run.Pickups.HasPortal, "beating the guardian should open the portal and start the final swarm, not " + run.Director.Phase, report);
 
+            // Held on the portal every frame: the growing swarm can shove the player out of reach, which used to fail
+            // this check now and then (about 1 run in 4, 2026-12-09) without anything moving on.
             Player p = run.Player;
-            p.X = run.Pickups.PortalX;
-            p.Z = run.Pickups.PortalZ;
-            AdvanceChoosing(run, 240);
-            ok &= Expect(run.Zone == 1 && run.Pickups.NearPortal(p.X, p.Z), "standing in the portal should not move on by itself", report);
+            for (int f = 0; f < 240; f++)
+            {
+                p.X = run.Pickups.PortalX;
+                p.Z = run.Pickups.PortalZ;
+                AdvanceChoosing(run, 1);
+            }
+            ok &= Expect(run.Zone == 1 && run.Pickups.HasPortal, "standing in the portal should not move on by itself (zone " + run.Zone + ")", report);
+            ok &= Expect(run.Pickups.NearPortal(run.Pickups.PortalX, run.Pickups.PortalZ), "the portal should still be open to enter", report);
             int capEarly = run.Director.SpawnCap, countEarly = run.Enemies.Count;
             AdvanceChoosing(run, 60 * 40);
             p.X = run.Pickups.PortalX;
@@ -267,11 +275,26 @@ namespace Swarmfall
             int capLate = run.Director.SpawnCap, countLate = run.Enemies.Count;
             ok &= Expect(capLate > capEarly + 100 && countLate > countEarly, "the final swarm should keep growing (cap " + capEarly + " -> " + capLate + ", enemies " + countEarly + " -> " + countLate + ")", report);
 
+            // It grows stronger too (user, 2026-12-10): elite bursts, then per-minute HP, damage and speed.
+            int elites = run.Director.SwarmElites;
+            ok &= Expect(elites >= 10, "the final swarm should bring elites in bursts (" + elites + " sent in " + Math.Round(run.Director.SwarmT) + " s)", report);
+            float swarmT = run.Director.SwarmT;
+            run.Director.SwarmT = 60;
+            Director d = run.Director;
+            ok &= Expect(Math.Abs(d.SwarmHp - 2.5f) < 1e-4f && Math.Abs(d.SwarmDmg - 1.8f) < 1e-4f && Math.Abs(d.SwarmSpeed - 1.08f) < 1e-4f, "a minute into the final swarm, new enemies should have x2.5 HP, x1.8 damage and +8% speed", report);
+            run.Director.SwarmT = 600;
+            ok &= Expect(d.SwarmSpeed == Director.SwarmSpeedMax, "swarm speed should stop at x1.6", report);
+            float lateHp = d.CurrentHpMult;
+            run.Director.SwarmT = 0;
+            ok &= Expect(lateHp > d.CurrentHpMult * 1000, "ten minutes into the swarm, enemy HP should be far beyond its start", report);
+            run.Director.SwarmT = swarmT;
+
             run.Input.Press(GameButton.E);
             Advance(run, 1);
             run.Input.Release(GameButton.E);
             AdvanceChoosing(run, 30);
             ok &= Expect(run.Zone == 2 && run.Director.Phase == Phase.Zone && !run.Pickups.HasPortal, "pressing E at the portal should go to zone 2", report);
+            ok &= Expect(run.Director.SwarmHp == 1 && run.Director.SwarmSpeed == 1, "the next zone should start without the swarm's growth", report);
             report.AppendLine("--- Portal and final swarm: swarm cap " + capEarly + " -> " + capLate + ", enemies " + countEarly + " -> " + countLate + " " + (ok ? "ok" : "FAILED"));
             return ok;
         }
@@ -744,6 +767,118 @@ namespace Swarmfall
         }
 
         // No portal or guardian stone, a boss on schedule, a pact after it, and a saved best time.
+        // Title screen pieces (user, 2026-12-10): the options file, and a run left early coming back whole.
+        static bool CheckSettingsAndRunSave(StringBuilder report)
+        {
+            bool ok = true;
+            string oldSettings = Settings.Path, oldRun = RunSave.Path;
+            Settings.Reset();
+            Settings.Parse("volume 0.4");
+            Settings.Parse("music 7");
+            Settings.Parse("effects -1");
+            Settings.Parse("width 1600");
+            Settings.Parse("fullscreen 1");
+            Settings.Parse("volume nonsense");
+            ok &= Expect(Settings.Volume == 0.4f && Settings.MusicLevel == 1 && Settings.EffectsLevel == 0 && Settings.Width == 1600 && Settings.Fullscreen, "settings should read and clamp their values", report);
+            string text = Settings.Text();
+            Settings.Reset();
+            foreach (string line in text.Split('\n')) Settings.Parse(line);
+            ok &= Expect(Settings.Text() == text && Math.Abs(Settings.MusicGain - 0.4f) < 1e-6f && Settings.EffectsGain == 0, "settings should survive a save and load", report);
+            Settings.Reset();
+
+            // A run with a bit of everything in it.
+            var a = new Run();
+            a.Start(Data.Partners[0]);
+            Player p = a.Player;
+            p.Level = 23;
+            p.Xp = 17.5f;
+            p.XpNext = Player.XpForLevel(23);
+            p.AddItem(Array.Find(Data.Items, x => x.Id == "leech-tooth"), 1.9f);
+            p.AddItem(Data.Items[0]);
+            p.Picks["might"] = 3;
+            p.AddStat("might", true, 0.036f);
+            p.AddAlly(Data.Enemies[0]);
+            p.AddDrone();
+            p.Moves[0].Level = 6;
+            p.Moves[0].Mods.Dmg = 1.7f;
+            p.Moves[0].Mods.Count = 2;
+            p.Moves.Add(new Move(Data.GlitchFusion.Id, Data.GlitchFusion) { Level = 2 });
+            p.Fused.Add("ember-shot");
+            p.Banished.Add("vitamin:jump");
+            p.Evolve();
+            a.Money = 321;
+            a.Kills = 999;
+            a.Time = 200;
+            a.Heat = 0.15f;
+            a.Director.T = 77;
+            a.Director.Elapsed = 163;
+            a.Encounters.Items[0].Used = true;
+            a.Encounters.Items[2].Markup = 1.5f;
+            a.Encounters.DropChest(12, -9);
+            a.State = GameState.Paused;
+            ok &= Expect(RunSave.InProgress(a), "a paused run should count as in progress", report);
+            string saved = RunSave.Write(a);
+
+            var b = new Run();
+            RunSave.Restore(b, saved);
+            string again = RunSave.Write(b);
+            var first = new List<string>(saved.Split('\n'));
+            var second = new List<string>(again.Split('\n'));
+            first.Sort(StringComparer.Ordinal);
+            second.Sort(StringComparer.Ordinal);
+            string diff = "";
+            for (int k = 0; k < Math.Max(first.Count, second.Count) && diff.Length == 0; k++)
+            {
+                string x = k < first.Count ? first[k] : "(none)", y = k < second.Count ? second[k] : "(none)";
+                if (x != y) diff = x + " / " + y;
+            }
+            ok &= Expect(diff.Length == 0, "a continued run should save exactly as it was saved" + (diff.Length > 0 ? ": " + diff : ""), report);
+            ok &= Expect(b.State == GameState.Paused && b.Player.Stage.Id == p.Stage.Id && b.Player.Moves.Count == p.Moves.Count && b.Player.Allies().Count == 1
+                && Math.Abs(b.Player.Stats.Lifesteal - p.Stats.Lifesteal) < 1e-6f && b.Encounters.Items[0].Used && b.Money == 321,
+                "a continued run should come back paused with its build, items, allies, gold and used chests", report);
+
+            // Left after the guardian fell: the next zone.
+            string swarm = saved.Replace("phase 0\n", "phase " + (int)Phase.Swarm + "\n");
+            var c = new Run();
+            RunSave.Restore(c, swarm);
+            ok &= Expect(c.Zone == 2 && c.Director.Phase == Phase.Zone, "a run left with the portal open should continue in the next zone", report);
+
+            bool threw = false;
+            try { RunSave.Restore(new Run(), saved.Substring(0, saved.Length / 2)); } catch (FormatException) { threw = true; }
+            ok &= Expect(threw, "a cut-off saved run should be refused", report);
+
+            // The file: kept for Continue, refused when broken, gone when a new run starts or the run ends.
+            string dir = Path.Combine(Path.GetTempPath(), "swarmfall-runsave-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                RunSave.Path = Path.Combine(dir, "run.txt");
+                RunSave.Save(a);
+                ok &= Expect(RunSave.Available && RunSave.Summary != null && RunSave.Summary.Contains("Level 23"), "a saved run should be offered on the title with a summary", report);
+                var d = new Run();
+                string error;
+                ok &= Expect(RunSave.Continue(d, out error) && d.Player.Level == 23, "Continue Run should load the saved run", report);
+                File.WriteAllText(RunSave.Path, "swarmfall-run 1\nmode 0\nend\n");
+                RunSave.Refresh();
+                ok &= Expect(!RunSave.Continue(new Run(), out error) && error != null && !File.Exists(RunSave.Path) && Directory.GetFiles(dir, "run.txt.unreadable-*").Length == 1, "a broken saved run should be set aside with a message", report);
+                RunSave.Save(a);
+                new Run().Start(Data.Partners[0]);
+                ok &= Expect(!RunSave.Available && !File.Exists(RunSave.Path), "starting a new run should drop the saved one", report);
+                RunSave.Save(a);
+                a.OnPlayerDead();
+                ok &= Expect(!File.Exists(RunSave.Path), "a run that ends should drop its save", report);
+            }
+            finally
+            {
+                RunSave.Path = oldRun;
+                Settings.Path = oldSettings;
+                RunSave.Refresh();
+                try { Directory.Delete(dir, true); } catch (IOException) { }
+            }
+            report.AppendLine("--- Title: options file, Continue Run save and load " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
         static bool CheckSurvival(StringBuilder report)
         {
             bool ok = true;
@@ -1116,6 +1251,85 @@ namespace Swarmfall
         }
 
         // Moves added from the type designs (2026-12-09), and the Drain, Exploit, Crit and Recoil effects they use.
+        // Balance rules (user, 2026-12-10): same-type bonus, cooldown floor, mega crits past
+        // 100% crit, lower lifesteal, and a random stat bonus once every level-up choice is maxed.
+        static bool CheckBalanceRules(StringBuilder report)
+        {
+            bool ok = true;
+            var run = new Run();
+            run.Start(Data.Partners[0]);
+            Player p = run.Player;
+            string own = p.Elem, other = null;
+            foreach (string k in Data.Elements.Keys) if (k != p.Elem && k != p.SecondElem) { other = k; break; }
+            ok &= Expect(p.SameTypeBonus(own) == 1.25f && p.SameTypeBonus(other) == 1, "a move of the creature's own type should hit 25% harder, others normally", report);
+
+            var quick = new Move("ember-shot", Data.Move("ember-shot"));
+            p.Stats.Haste = 1000;
+            ok &= Expect(Moves.Cooldown(quick, p.Stats) == Moves.MinCooldown, "attack speed should not push a cooldown under 0.12 s", report);
+            p.Stats.Haste = 1;
+            ok &= Expect(Math.Abs(Moves.Cooldown(quick, p.Stats) - quick.Def.Cd) < 0.0001f, "a normal cooldown should be unchanged", report);
+
+            Enemies e = run.Enemies;
+            int a = e.Spawn("skitter", p.X + 40, p.Z, 100, 1), b = e.Spawn("skitter", p.X - 40, p.Z, 100, 1);
+            p.Stats.Crit = 1;
+            float ha = e.Hp[a];
+            run.DamageEnemy(a, 50, "basic", default(HitOpts));
+            float critHit = ha - e.Hp[a];
+            p.Stats.Crit = 2;
+            float hb = e.Hp[b];
+            run.DamageEnemy(b, 50, "basic", default(HitOpts));
+            float megaHit = hb - e.Hp[b];
+            report.AppendLine("    crit hit " + critHit + ", mega hit " + megaHit);
+            ok &= Expect(critHit > 0 && Math.Abs(megaHit - critHit * 2) < 0.01f * critHit, "at 200% crit every hit should be a mega crit, twice a crit (x4 at base)", report);
+            ok &= Expect(Math.Abs(p.Stats.CritDmg * Run.MegaCritMult - 4) < 0.001f, "a mega crit should be x4 with base crit damage", report);
+
+            p.Stats.Crit = 0;
+            ItemDef tooth = Array.Find(Data.Items, x => x.Id == "leech-tooth");
+            ok &= Expect(tooth != null && tooth.Rolled && Math.Abs(tooth.Stats[0].Value * tooth.Max - 0.1f) < 1e-6f, "five Common Leech Teeth should give 10% lifesteal", report);
+            float ls = p.Stats.Lifesteal;
+            p.AddItem(tooth, Data.Rarities[3].Mult);
+            ok &= Expect(Math.Abs(p.Stats.Lifesteal - ls - 0.02f * 2.6f) < 1e-6f, "a Legendary Leech Tooth should give 2.6 times a Common one", report);
+            bool sawRare = false;
+            for (int k = 0; k < 400 && !sawRare; k++)
+                foreach (Card c in Upgrades.RollItemCards(p, 3, 1)) if (c.Key == "item:leech-tooth" && !c.Tag.StartsWith("Common")) sawRare = c.Desc.Contains("%") && !c.Desc.Contains("{");
+            ok &= Expect(sawRare, "Leech Tooth should be offered at rarer rolls with its amount shown", report);
+            p.Stats.Lifesteal = ls;
+            ok &= Expect(Math.Abs(Data.Move("sap-bite").St.Drain - 0.15f) < 1e-6f, "Sap Bite should heal 15% of its damage", report);
+            p.Stats.Lifesteal = 0.025f;
+            p.Hp = p.Stats.MaxHp * 0.5f;
+            float before = p.Hp, hpA = e.Hp[a];
+            run.DamageEnemy(a, 50, "basic", default(HitOpts));
+            float dealt = hpA - e.Hp[a];
+            ok &= Expect(Math.Abs(p.Hp - before - dealt * 0.025f) < 0.01f, "lifesteal should heal its share of the damage with no cap", report);
+
+            var stats = new List<string>();
+            foreach (PassiveDef d in Data.Passives) stats.Add(d.Stat);
+            var was = new float[stats.Count];
+            for (int k = 0; k < stats.Count; k++) was[k] = p.Stats.Get(stats[k]);
+            string text = Upgrades.MaxedBonus(p);
+            int changed = 0;
+            for (int k = 0; k < stats.Count; k++) if (p.Stats.Get(stats[k]) != was[k]) changed++;
+            ok &= Expect(!string.IsNullOrEmpty(text) && changed == 1, "a maxed level-up should raise exactly one random stat", report);
+            int xpPicks = 0;
+            for (int k = 0; k < 600; k++)
+            {
+                float xp = p.Stats.XpGain;
+                Upgrades.MaxedBonus(p);
+                if (p.Stats.XpGain != xp) xpPicks++;
+            }
+            ok &= Expect(xpPicks > 15, "XP gain should be in the maxed level-up pool (" + xpPicks + " of 600)", report);
+
+            p.Stats.JumpHeight = 1.9f;
+            p.JumpBank = 0;
+            float jumps = p.Stats.ExtraJumps;
+            p.AddStat("jumpHeight", false, 0.3f);
+            ok &= Expect(p.Stats.JumpHeight == Player.JumpCap && Math.Abs(p.JumpBank - 0.2f) < 1e-4f && p.Stats.ExtraJumps == jumps, "jump height should stop at 200% and bank the rest", report);
+            p.AddStat("jumpHeight", false, 0.9f);
+            ok &= Expect(p.Stats.JumpHeight == Player.JumpCap && p.Stats.ExtraJumps == jumps + 1 && Math.Abs(p.JumpBank - 0.1f) < 1e-4f, "each 100% past the jump cap should give an air jump", report);
+            report.AppendLine("--- Balance: same-type bonus, cooldown floor, mega crits, lifesteal, maxed level-ups " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
         static bool CheckTypeDesignMoves(StringBuilder report)
         {
             bool ok = true;
@@ -1158,10 +1372,68 @@ namespace Swarmfall
         }
 
         // Each screen has its song: the title and menus, then each area's song loops until the next area.
+        // Every song should loop without a click or a drop in level (user, 2026-12-10): the step from the last sample
+        // to the loop point is no bigger than the song's own sharpest steps, and the half second either side of the
+        // seam is about as loud.
+        static bool CheckMusicLoops(StringBuilder report)
+        {
+            bool ok = true;
+            var songs = new List<string> { Data.MenuMusic };
+            foreach (Biome b in Data.Biomes) if (!songs.Contains(b.Music)) songs.Add(b.Music);
+            foreach (string song in songs)
+            {
+                int ch, hz;
+                short[] s;
+                using (Stream stream = Music.Open(song))
+                {
+                    ok &= Expect(stream != null, song + " should be found", report);
+                    if (stream == null) continue;
+                    s = Music.ReadSong(stream, out ch, out hz);
+                }
+                float before = Music.LoudnessDb(s, ch, hz);
+                Music.Level(s, ch, hz, Music.TargetFor(song));
+                float after = Music.LoudnessDb(s, ch, hz);
+                int top = 0;
+                foreach (short v in s) top = Math.Max(top, Math.Abs((int)v));
+                report.AppendLine("    " + song + " loudness " + before.ToString("0.0") + " dB -> " + after.ToString("0.0") + " dB, peak " + (top / 327.67f).ToString("0") + "%");
+                ok &= Expect(Math.Abs(after - Music.TargetFor(song)) < 1.5f, song + " should be levelled to " + Music.TargetFor(song) + " dB", report);
+                ok &= Expect(top <= Music.Ceiling * 32767 + 1, song + " should not clip after levelling", report);
+                int start = Music.PrepareLoop(s, ch, hz), last = s.Length - ch;
+                var steps = new List<int>();
+                for (int i = ch; i < s.Length; i += ch * 5)
+                    for (int c = 0; c < ch; c++) steps.Add(Math.Abs(s[i + c] - s[i - ch + c]));
+                steps.Sort();
+                int sharp = steps[steps.Count * 999 / 1000], seam = 0;
+                for (int c = 0; c < ch; c++) seam = Math.Max(seam, Math.Abs(s[start + c] - s[last + c]));
+                // Level: the second after the seam against the second before it, next to the song's own biggest
+                // changes from one second to the next.
+                int second = hz * ch, quarter = second / 4;
+                double lowest = double.MaxValue, highest = 0;
+                for (int at = second; at + second <= s.Length; at += quarter)
+                {
+                    double r = Rms(s, at, at + second) / Math.Max(1, Rms(s, at - second, at));
+                    lowest = Math.Min(lowest, r);
+                    highest = Math.Max(highest, r);
+                }
+                double ratio = Rms(s, start, start + second) / Math.Max(1, Rms(s, s.Length - second, s.Length));
+                report.AppendLine(string.Format("    {0}: loops at {1:0.000} s, seam step {2} (sharpest 0.1% {3}), level after/before seam {4:0.00} (song's own range {5:0.00}-{6:0.00})", song, (double)start / ch / hz, seam, sharp, ratio, lowest, highest));
+                ok &= Expect(seam <= sharp, song + " should not click where it loops", report);
+                ok &= Expect(ratio >= lowest * 0.9 && ratio <= highest * 1.1, song + " should keep its level across the loop", report);
+            }
+            return ok;
+        }
+
+        static double Rms(short[] s, int from, int to)
+        {
+            double sum = 0;
+            for (int i = from; i < to; i++) sum += (double)s[i] * s[i];
+            return Math.Sqrt(sum / Math.Max(1, to - from));
+        }
+
         static bool CheckMusic(StringBuilder report)
         {
             bool ok = true;
-            string[,] want = { { "Ashen Hollow", "the-crystal-caves.wav" }, { "Moss Vault", "jungle-on-da-beat.wav" }, { "Drowned Steps", "drowned-steps.wav" }, { "Cinder Gate", "badlands-trompin.wav" } };
+            string[,] want = { { "Ashen Hollow", "the-crystal-caves.wav" }, { "Moss Vault", "jungle-on-da-remix.wav" }, { "Drowned Steps", "drowned-steps.wav" }, { "Cinder Gate", "badlands-trompin.wav" } };
             for (int k = 0; k < want.GetLength(0); k++)
             {
                 Biome b = Array.Find(Data.Biomes, x => x.Name == want[k, 0]);
@@ -1188,7 +1460,8 @@ namespace Swarmfall
             short[] s = Music.ReadWav(path, out ch, out hz);
             File.Delete(path);
             ok &= Expect(ch == 2 && hz == 48000 && s.Length == 4 && s[2] == 200 && s[3] == -200, "the WAV reader should read 16-bit PCM", report);
-            report.AppendLine("--- Music: menu and area songs, switching, WAV reader " + (ok ? "ok" : "FAILED"));
+            ok &= CheckMusicLoops(report);
+            report.AppendLine("--- Music: menu and area songs, switching, WAV reader, loop seams, levels " + (ok ? "ok" : "FAILED"));
             return ok;
         }
 

@@ -105,7 +105,17 @@ namespace Swarmfall
             Player p = run.Player;
             float bonus;
             p.ElemBonus.TryGetValue(m.Def.Elem, out bonus);
-            return p.Attack(m.Def.Dmg * (1 + 0.143f * (m.Level - 1)) * m.Mods.Dmg * (1 + bonus), m.Def.Special);
+            return p.Attack(m.Def.Dmg * (1 + 0.143f * (m.Level - 1)) * m.Mods.Dmg * (1 + bonus) * p.SameTypeBonus(m.Def.Elem), m.Def.Special);
+        }
+
+        // Shortest a move or fusion can recharge, however much attack speed stacks up (user,
+        // 2026-12-10). Keeps runaway haste from flooding the screen with shots.
+        public const float MinCooldown = 0.12f, MinFusionCooldown = 0.3f;
+
+        public static float Cooldown(Move m, Stats stats)
+        {
+            float floor = m.Def.Kind == Kind.Fusion ? MinFusionCooldown : MinCooldown;
+            return M.Max(floor, m.Def.Cd * m.Mods.Cd / stats.Haste);
         }
         static int CountOf(Run run, Move m) { return m.Def.Count + m.Mods.Count + (int)run.Player.Stats.ExtraShots; }
         static float RadiusOf(Run run, Move m) { return m.Def.Radius * m.Mods.Area * run.Player.Stats.Area; }
@@ -189,7 +199,7 @@ namespace Swarmfall
             Player p = run.Player;
             float r = RadiusOf(run, m), bonus;
             p.ElemBonus.TryGetValue(elem, out bonus);
-            float dmg = p.Attack(m.Def.Dmg * (1 + 0.143f * (m.Level - 1)) * m.Mods.Dmg * (1 + bonus), true);
+            float dmg = p.Attack(m.Def.Dmg * (1 + 0.143f * (m.Level - 1)) * m.Mods.Dmg * (1 + bonus) * p.SameTypeBonus(elem), true);
             run.Enemies.Query(p.X, p.Z, r, i =>
             {
                 bool immune = run.Enemies.TypeMultiplier(i, elem) == 0;
@@ -480,7 +490,7 @@ namespace Swarmfall
             m.T += dt * m.Def.Spin;
             m.Tick -= dt;
             bool ready = m.Tick <= 0;
-            if (ready) m.Tick = m.Def.Cd * m.Mods.Cd / p.Stats.Haste;
+            if (ready) m.Tick = Cooldown(m, p.Stats);
             float dmg = DamageOf(run, m);
             for (int k = 0; k < n; k++)
             {
@@ -513,7 +523,7 @@ namespace Swarmfall
                 run.Vfx.Norm.Spawn(p.X + M.Cos(a) * d, p.Y + 0.3f, p.Z + M.Sin(a) * d, 0, M.Range(0.3f, 1), 0, 0.8f, 0.5f, 0.1f, ColorOf(m), 0, 0);
             }
             if (m.Tick > 0) return;
-            m.Tick = m.Def.Cd * m.Mods.Cd / p.Stats.Haste;
+            m.Tick = Cooldown(m, p.Stats);
             run.Vfx.RingFx(p.X, p.Y, p.Z, r, ColorOf(m), m.Def.Cd, 0.04f);
             float dmg = DamageOf(run, m);
             e.Query(p.X, p.Z, r, i => run.DamageEnemy(i, dmg, m.Def.Elem, HitOpts.From(m.Def.St, 0, 0, m.Mods.Crit, m.Def.Special)));
@@ -537,7 +547,7 @@ namespace Swarmfall
                 m.CdLeft -= dt;
                 if (m.CdLeft > 0) continue;
                 bool fired = Fire(run, m);
-                m.MaxCd = m.Def.Cd * m.Mods.Cd / stats.Haste;
+                m.MaxCd = Cooldown(m, stats);
                 m.CdLeft = fired ? m.MaxCd : 0.12f;
             }
         }
@@ -779,6 +789,18 @@ namespace Swarmfall
             return cards;
         }
 
+        // Once every move and vitamin is maxed, a level-up still pays (user, 2026-12-10): a quarter of a random
+        // vitamin's base amount goes straight to its stat. Every vitamin is equally likely, XP gain and jump included.
+        public const float MaxedShare = 0.25f;
+
+        public static string MaxedBonus(Player player)
+        {
+            PassiveDef def = M.Pick(Data.Passives);
+            float amount = def.Value * MaxedShare;
+            player.AddStat(def.Stat, def.Mul, amount);
+            return AmountText(def, amount) + " " + def.Desc;
+        }
+
         // minTier: 0 common or better, 1 rare or better, 2 epic or better.
         public static List<Card> RollItemCards(Player player, int count, int minTier)
         {
@@ -799,15 +821,18 @@ namespace Swarmfall
                 if (!used.Add(def.Id)) continue;
                 int held = player.ItemCount(def.Id);
                 Rarity r = Data.Rarities[Data.TierIndex(def.Tier)];
+                // A rolled item takes its own rarity, which luck improves, and that sets its strength.
+                Rarity roll = def.Rolled ? RollRarity(player.Stats.Luck) : null;
+                float mult = roll != null ? roll.Mult : 1;
                 cards.Add(new Card
                 {
                     Key = "item:" + def.Id,
                     Title = def.Name,
                     Tier = def.Tier,
-                    Tag = r.Label + " item" + (held > 0 ? " - " + held + " of " + def.Max : ""),
-                    Color = r.Color,
-                    Desc = def.Desc,
-                    Run = () => player.AddItem(def),
+                    Tag = (roll != null ? roll.Label + " " + def.Name : r.Label + " item") + (held > 0 ? " - " + held + " of " + def.Max : ""),
+                    Color = roll != null ? roll.Color : r.Color,
+                    Desc = def.Rolled ? string.Format(def.Desc, Pct(def.Stats[0].Value * mult)) : def.Desc,
+                    Run = () => player.AddItem(def, mult),
                 });
             }
             return cards;

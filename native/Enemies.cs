@@ -91,7 +91,7 @@ namespace Swarmfall
             Z[i] = z;
             Y[i] = run.Terrain.HeightAt(x, z);
             Hp[i] = MaxHp[i] = hp;
-            Speed[i] = def.Speed * M.Range(0.9f, 1.1f) * (elite ? 0.92f : 1);
+            Speed[i] = def.Speed * M.Range(0.9f, 1.1f) * (elite ? 0.92f : 1) * (run.Director != null && (flags & Flag.Boss) == 0 ? run.Director.SwarmSpeed : 1);
             Hgt[i] = def.Size * scale;
             Radius[i] = def.Size * scale * 0.34f;
             Dmg[i] = def.Dmg * (elite ? 1.4f : 1);

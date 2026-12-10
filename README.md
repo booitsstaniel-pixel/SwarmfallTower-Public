@@ -9,6 +9,10 @@ own, catch wild creatures to fight beside you, and climb to the final boss.
    [`Swarmfall.zip`](Swarmfall.zip), or clone this repository.
 2. Double-click `Swarmfall.exe`.
 
+The title screen has **Start Run**, **Continue Run**, **Options** and **Quit**. Options sets the window size,
+fullscreen, and overall, music and effects volume. If you quit in the middle of a run, Continue Run picks it up
+where you left off (it is greyed out when there is nothing to continue).
+
 The soundtrack is built into `Swarmfall.exe` (since Release 13), so updating through the game brings the music
 too. M mutes music and sound.
 
@@ -18,7 +22,7 @@ folder you own, such as Documents, so it can update itself.
 
 ## Updating
 
-Click **Check for updates** at the top right of the main menu. If a newer release is out, click again to download
+Click **Start Run** on the title screen, then **Check for updates** at the top right. If a newer release is out, click again to download
 it, then once more to restart into it. The game only goes online when you click. The download is checked against
 its published checksum before it replaces anything, and your save is kept.
 
@@ -35,8 +39,9 @@ F11 fullscreen. Q and C also turn the camera.
 ## How a run works
 
 Three zones, each on a large map with a 4-minute timer. The guardian arrives at 0:00, or earlier if you challenge
-it at the guardian stone for bonus gold. Beating it opens a portal and starts the final swarm, which keeps growing
-until you reach the portal and press **E**. The third zone ends with a final boss.
+it at the guardian stone for bonus gold. Beating it opens a portal and starts the final swarm, which keeps growing,
+and every minute its enemies get tougher, hit harder and move faster, with bursts of elites, until you reach the
+portal and press **E**. The third zone ends with a final boss.
 
 Level-ups offer move upgrades, new moves and vitamins, with limited Refresh, Skip and Banish uses. Items come from
 chests, the merchant and guardians, and most stack. Two level 8 moves can fuse at a fusion machine: the partner's

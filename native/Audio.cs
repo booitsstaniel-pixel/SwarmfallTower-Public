@@ -44,6 +44,7 @@ namespace Swarmfall
 
         [DllImport("winmm.dll")] static extern int waveOutOpen(out IntPtr h, uint device, ref WaveFormat f, IntPtr cb, IntPtr inst, uint flags);
         [DllImport("winmm.dll")] static extern int waveOutPrepareHeader(IntPtr h, IntPtr hdr, int size);
+        [DllImport("winmm.dll")] static extern int waveOutUnprepareHeader(IntPtr h, IntPtr hdr, int size);
         [DllImport("winmm.dll")] static extern int waveOutWrite(IntPtr h, IntPtr hdr, int size);
         [DllImport("winmm.dll")] static extern int waveOutReset(IntPtr h);
         [DllImport("winmm.dll")] static extern int waveOutClose(IntPtr h);
@@ -92,10 +93,13 @@ namespace Swarmfall
             thread.Start();
         }
 
+        // waveOut buffers, freed by Dispose once the device is reset (each run's Audio used to leak about 7 KB).
+        IntPtr[] headers, data;
+
         void MixLoop()
         {
-            var headers = new IntPtr[BufferCount];
-            var data = new IntPtr[BufferCount];
+            headers = new IntPtr[BufferCount];
+            data = new IntPtr[BufferCount];
             var samples = new short[BufferSamples];
             for (int i = 0; i < BufferCount; i++)
             {
@@ -147,7 +151,7 @@ namespace Swarmfall
                         sum += wave * x.Vol * M.Pow(0.001f, t);
                         x.T += 1f / Rate;
                     }
-                    output[n] = (short)(M.Clamp(sum * 0.28f, -1, 1) * 32000);
+                    output[n] = (short)(M.Clamp(sum * 0.28f * Settings.EffectsGain, -1, 1) * 32000);
                 }
                 voices.RemoveAll(x => x.T >= x.Dur);
             }
@@ -188,8 +192,20 @@ namespace Swarmfall
         {
             if (device == IntPtr.Zero) { running = false; return; }
             running = false;
-            if (thread != null) thread.Join(200);
+            bool stopped = thread == null || thread.Join(500);
             waveOutReset(device);
+            // Only once the mixer thread is gone, so it can't touch a freed buffer.
+            if (stopped && headers != null)
+            {
+                for (int i = 0; i < BufferCount; i++)
+                {
+                    if (headers[i] == IntPtr.Zero) continue;
+                    waveOutUnprepareHeader(device, headers[i], HeaderSize);
+                    Marshal.FreeHGlobal(headers[i]);
+                    Marshal.FreeHGlobal(data[i]);
+                }
+                headers = data = null;
+            }
             waveOutClose(device);
             device = IntPtr.Zero;
         }

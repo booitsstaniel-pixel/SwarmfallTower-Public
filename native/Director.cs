@@ -51,6 +51,39 @@ namespace Swarmfall
             Reset();
         }
 
+        // Saved runs (RunSave.cs): the zone's clock. A boss being fought when the run was left comes back soon.
+        public void WriteSave(SaveWriter w)
+        {
+            w.Put("phase", (int)Phase);
+            w.Put("zone-clock", T, Elapsed, NextBossT, chestT, milestones, night);
+        }
+
+        public void ReadSave(SaveReader r)
+        {
+            Phase saved = (Phase)r.I("phase");
+            string[] c = r.One("zone-clock");
+            T = SaveReader.Num(c[0]);
+            Elapsed = SaveReader.Num(c[1]);
+            NextBossT = SaveReader.Num(c[2]);
+            chestT = SaveReader.Num(c[3]);
+            milestones = (int)SaveReader.Num(c[4]);
+            night = c[5] == "1";
+            if (run.Mode == GameMode.Survival)
+            {
+                if (saved == Phase.Guardian)
+                {
+                    // The same milestone boss returns in a few seconds.
+                    milestones = Math.Max(0, milestones - 1);
+                    NextBossT = 4;
+                }
+            }
+            else if (saved != Phase.Zone)
+            {
+                // The guardian (or the final boss's guardian) is summoned again almost at once.
+                T = M.Min(T, 4);
+            }
+        }
+
         public void Reset()
         {
             Phase = run.Mode == GameMode.Survival ? Phase.Survive : Phase.Zone;
@@ -79,10 +112,22 @@ namespace Swarmfall
         const float SwarmRate = 1.6f, SwarmRateGrowth = 0.12f, SwarmCapGrowth = 4, SwarmToastEvery = 20;
         const int SwarmExtraCap = 25;
         float SwarmMult { get { return Phase == Phase.Swarm ? SwarmRate + SwarmT * SwarmRateGrowth : 1; } }
+        // The final swarm grows stronger, not only bigger (user, 2026-12-10):
+        // each minute new swarm enemies have x2.5 HP and x1.8 damage (the higher damage also raises their
+        // level, which adds about x1.34 HP, so roughly x3.3 HP in all), move 8% faster up to x1.6, spawn closer, and
+        // elites arrive in bursts. Staying is meant to end the run within a couple of minutes, so the portal wins.
+        public const float SwarmHpGrowth = 2.5f, SwarmDmgGrowth = 1.8f, SwarmSpeedGrowth = 0.08f, SwarmSpeedMax = 1.6f, SwarmEliteEvery = 8;
+        float SwarmMinutes { get { return Phase == Phase.Swarm ? SwarmT / 60 : 0; } }
+        public float SwarmHp { get { return (float)Math.Pow(SwarmHpGrowth, SwarmMinutes); } }
+        public float SwarmDmg { get { return (float)Math.Pow(SwarmDmgGrowth, SwarmMinutes); } }
+        public float SwarmSpeed { get { return M.Min(SwarmSpeedMax, 1 + SwarmSpeedGrowth * SwarmMinutes); } }
+        float swarmEliteT;
+        // Elites the final swarm has sent this zone, for the self-test.
+        public int SwarmElites;
         public float CurrentHpMult { get { return HpMult; } }
         public float CurrentDmgMult { get { return DmgMult; } }
-        float HpMult { get { return (1 + (run.Zone - 1) * 2.6f + Elapsed / Data.ZoneTime * 1.3f) * (1 + run.Heat * 0.5f) * Ramp(run.Diff.Hp) + SurvivalHp; } }
-        float DmgMult { get { return (1 + (run.Zone - 1) * 1.5f + Elapsed / Data.ZoneTime * 0.8f + run.Heat * 0.3f) * Ramp(run.Diff.Dmg) + SurvivalLate * 3; } }
+        float HpMult { get { return ((1 + (run.Zone - 1) * 2.6f + Elapsed / Data.ZoneTime * 1.3f) * (1 + run.Heat * 0.5f) * Ramp(run.Diff.Hp) + SurvivalHp) * SwarmHp; } }
+        float DmgMult { get { return ((1 + (run.Zone - 1) * 1.5f + Elapsed / Data.ZoneTime * 0.8f + run.Heat * 0.3f) * Ramp(run.Diff.Dmg) + SurvivalLate * 3) * SwarmDmg; } }
         // Which enemy cards are unlocked: rises with each zone and through the zone.
         float Tier { get { return run.Mode == GameMode.Survival ? 1 + Elapsed / 120 : (run.Zone - 1) * 2 + 1 + M.Min(1, Elapsed / 120); } }
         float CreditRate { get { return (1.2f + (run.Zone - 1) * 2.4f + run.Zone * 0.7f + Elapsed / 60 * (1.1f + run.Zone * 0.4f)) * (1 + run.Heat) * Ramp(run.Diff.Credits) * (night ? 2 : 1); } }
@@ -93,7 +138,8 @@ namespace Swarmfall
             for (int tries = 0; tries < 12; tries++)
             {
                 float a = M.Range(0, M.Tau);
-                float d = M.Range(20, 30);
+                // The final swarm closes in from nearer.
+                float d = Phase == Phase.Swarm ? M.Range(15, 22) : M.Range(20, 30);
                 x = player.X + M.Cos(a) * d;
                 z = player.Z + M.Sin(a) * d;
                 if (run.Terrain.InBounds(x, z, 3)) return;
@@ -126,7 +172,7 @@ namespace Swarmfall
             }
         }
 
-        void SpawnElite()
+        void SpawnElite(bool announce = true)
         {
             EnemyDef def = run.Roster.Elite(Cards());
             // While you play a Bachi creature, some elites are the Ramhorn or Shuma'ko it needs to eat.
@@ -141,7 +187,7 @@ namespace Swarmfall
             float sx, sz;
             RingPoint(out sx, out sz);
             run.Enemies.Spawn(def.Id, sx, sz, HpMult, DmgMult, Flag.Elite);
-            run.Hud.Toast("An elite has appeared");
+            if (announce) run.Hud.Toast(Phase == Phase.Swarm ? "Elites join the swarm" : "An elite has appeared");
         }
 
         void SpawnBoss(EnemyDef def, float hpMult, float dmgMult)
@@ -291,7 +337,16 @@ namespace Swarmfall
                 if (SwarmT >= swarmToastT)
                 {
                     swarmToastT += SwarmToastEvery;
-                    run.Hud.Toast("The swarm grows");
+                    run.Hud.Toast("The swarm grows stronger");
+                }
+                swarmEliteT -= dt;
+                if (swarmEliteT <= 0)
+                {
+                    // A burst of elites, bigger the longer you stay: 2 at first, up to 6.
+                    swarmEliteT = SwarmEliteEvery;
+                    int burst = 2 + Math.Min(4, (int)(SwarmT / 30));
+                    for (int k = 0; k < burst; k++) SpawnElite(k == 0);
+                    SwarmElites += burst;
                 }
             }
 
@@ -371,6 +426,8 @@ namespace Swarmfall
             Phase = Phase.Swarm;
             SwarmT = 0;
             swarmToastT = SwarmToastEvery;
+            swarmEliteT = SwarmEliteEvery;
+            SwarmElites = 0;
             float x = run.Player.X + 6;
             float z = run.Player.Z;
             run.Terrain.PushOut(ref x, ref z, 2);
