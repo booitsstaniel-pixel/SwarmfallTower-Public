@@ -323,8 +323,18 @@ namespace Swarmfall
                     new Stage { Id = "yuninjo", Name = "Yuninjo", Level = 22, Scale = 1.6f, AddElem = "iron", Gain = "Gains Iron type, +60 max HP, +30 armor, +20 will, +6 focus and +6 might, but -10% speed", Stats = new[] { S("maxHp", 60), S("armor", 30), S("will", 20), S("focus", 6), S("might", 6), X("speed", -0.1f) },
                         Art = new Art { BodyX = 12, BodyY = 10, Head = 7, Ears = "horn", Legs = 0, Main = 0x2a1a3a, Accent = 0x5a3a70, Belly = 0x2a1a3a, Angry = true } },
                 } },
-            // Sprites from Codex, stored under these IDs.
-            new Partner { Id = "golem-stage-i", Name = "Toyat", ChallengeCounter = "evolutions", ChallengeTarget = 3, ChallengeText = "Evolve 3 times.", Role = "Guardian", Blurb = "A little stone sprite bound by vines that grows into a living temple.", Elem = "stone", Move = "razor-seed", MaxHp = 115, Might = 60, Focus = 54, Armor = 52, Will = 50, Regen = 0.6f,
+            new Partner { Id = "kitseki", Name = "Kitseki", ChallengeCounter = "evolutions", ChallengeTarget = 3, ChallengeText = "Evolve 3 times.", Role = "Sealed spirit", Blurb = "A three-tailed stone fox that imprisons a spectral flame. As its stone prison cracks, the sealed spirit emerges.", Elem = "stone", Move = "pebble-shot", MaxHp = 110, Might = 58, Focus = 60, Armor = 54, Will = 52,
+                Art = new Art { BodyX = 6, BodyY = 5, Head = 5, Ears = "point", Legs = 4, Tail = true, Main = 0x29263e, Accent = 0x686072, Belly = 0xb8b5b0 },
+                Evolutions = new[] {
+                    new Stage { Id = "nogiseki", Name = "Nogiseki", Level = 10, Scale = 1.25f, Gain = "+30 max HP, +10 armor, +10 will and +6 focus", Blurb = "Indigo fire escapes narrow cracks in its stone prison. Two stone tails stand between three spectral flame tails.", Stats = new[] { S("maxHp", 30), S("armor", 10), S("will", 10), S("focus", 6) },
+                        Art = new Art { BodyX = 8, BodyY = 6, Head = 6, Ears = "point", Legs = 4, Tail = true, Main = 0x29263e, Accent = 0x6555e0, Belly = 0xb8b5b0 } },
+                    new Stage { Id = "kyubishi", Name = "Kyubishi", Level = 22, Scale = 1.5f, AddElem = "spirit", Gain = "Gains Spirit type, +50 max HP, +15 armor, +20 will and +12 focus", Blurb = "Nine spectral tails fan from its rump. Escaping foxfire forms a winter cloak and gathers into a bright orb at its chest.", Stats = new[] { S("maxHp", 50), S("armor", 15), S("will", 20), S("focus", 12) },
+                        Art = new Art { BodyX = 10, BodyY = 7, Head = 7, Ears = "point", Legs = 4, Tail = true, Main = 0x29263e, Accent = 0x6555e0, Belly = 0xb8b5b0 } },
+                } },
+        };
+
+        static readonly Partner Toyat =
+            new Partner { Id = "golem-stage-i", Name = "Toyat", ChallengeCounter = "evolutions", ChallengeTarget = 3, ChallengeText = "Evolve 3 times.", Role = "Guardian", Blurb = "A little stone sprite bound by vines that grows into a living temple.", Elem = "stone", Move = "pebble-shot", MaxHp = 115, Might = 60, Focus = 54, Armor = 52, Will = 50, Regen = 0.6f,
                 Art = new Art { BodyX = 6, BodyY = 6, Head = 6, Ears = "leaf", Main = 0xb0a68c, Accent = 0x6fdc5a, Belly = 0x8a8068 },
                 Evolutions = new[]
                 {
@@ -332,8 +342,7 @@ namespace Swarmfall
                         Art = new Art { BodyX = 9, BodyY = 8, Head = 6, Main = 0xb0a68c, Accent = 0x5aa83c, Belly = 0x8a8068 } },
                     new Stage { Id = "golem-stage-iii", Name = "Xutetl", Level = 22, Scale = 1.6f, AddElem = "leaf", Gain = "Gains Bloom type, +60 max HP, +20 armor, +15 will and +6 might, but -10% speed", Stats = new[] { S("maxHp", 60), S("armor", 20), S("will", 15), S("regen", 0.6f), S("might", 6), X("speed", -0.1f) },
                         Art = new Art { BodyX = 12, BodyY = 9, Head = 8, Ears = "round", Tail = true, Main = 0x4a7a34, Accent = 0xb0a68c, Belly = 0x3a5a2a } },
-                } },
-        };
+                } };
 
         // A starter until 2026-11-05, when Chichar took its place. Now earned like other creatures, but saves that
         // picked it as their starter keep it (see FormerStarters). Drawn sprites from Codex under these older IDs;
@@ -451,7 +460,7 @@ namespace Swarmfall
                 } };
 
         // Creatures that used to be offered in the first-launch window. A save that chose one keeps it as its starter.
-        public static readonly string[] FormerStarters = { "burrowkit" };
+        public static readonly string[] FormerStarters = { "burrowkit", "golem-stage-i" };
 
         // What a captured ally gives you, by its element.
         public static AllyBonus AllyBonusFor(string elem)
@@ -549,6 +558,7 @@ namespace Swarmfall
             // The newer drawn creatures come first on the select screen, then the placeholder enemy creatures.
             all.Add(Furrowkit);
             all.Add(Slime());
+            all.Add(Toyat);
             all.Add(Sleach);
             all.Add(Guwug);
             all.Add(GhostFlower);
@@ -556,7 +566,7 @@ namespace Swarmfall
             all.Add(Bachibebi);
             all.Add(FromEnemy("skitter", "Scrapper", "A nimble pest that darts around throwing quick jabs.", "quick-jab", 60, 50, 95, 52, 48, 0, "kills", 500, "Get 500 knockouts in total."));
             all.Add(FromEnemy("spitter", "Sniper", "Sprays slowing bubbles from a safe distance.", "bubble-burst", 50, 64, 90, 44, 52, 0, "runs", 3, "Play 3 runs."));
-            all.Add(FromEnemy("sporeling", "Spreader", "Surrounds itself with a slowing cloud and heals as it goes.", "toxic-cloud", 50, 58, 100, 48, 54, 1, "bestLevel", 15, "Reach level 15 in a run."));
+            all.Add(FromEnemy("sporeling", "Spreader", "Surrounds itself with a slowing cloud and heals as it goes.", "spore-cloud", 50, 58, 100, 48, 54, 1, "bestLevel", 15, "Reach level 15 in a run."));
             all.Add(FromEnemy("wisp", "Curser", "Curses the ground under single targets for heavy damage.", "hex-smite", 46, 68, 85, 42, 54, 0, "caught", 3, "Catch 3 wild creatures."));
             all.Add(FromEnemy("batling", "Screamer", "Fragile, but its wide scream stuns everything close.", "screech", 54, 58, 80, 46, 52, 0.5f, "bestLevel", 25, "Reach level 25 in a run."));
             all.Add(FromEnemy("ramhorn", "Bruiser", "Sweeps wide cones of flame at close range.", "fire-fan", 60, 62, 115, 48, 40, 0, "guardians", 3, "Beat 3 guardians."));

@@ -79,7 +79,12 @@ namespace Swarmfall
             var options = new List<FusionOption>();
             for (int i = 0; i < ready.Count; i++)
             {
-                for (int j = i + 1; j < ready.Count; j++) options.Add(new FusionOption { A = ready[i], B = ready[j], Def = FusionFor(ready[i], ready[j], player.Partner.Id) });
+                for (int j = i + 1; j < ready.Count; j++)
+                {
+                    MoveDef def = FusionFor(ready[i], ready[j], player.Partner.Id);
+                    if (Upgrades.MoveMatchesType(player, def) || (player.Partner.Id == "slime-basic" && player.StageIndex == 0))
+                        options.Add(new FusionOption { A = ready[i], B = ready[j], Def = def });
+                }
             }
             return options;
         }
@@ -735,12 +740,18 @@ namespace Swarmfall
             };
         }
 
+        public static bool MoveMatchesType(Player player, MoveDef d)
+        {
+            return d.Elem == player.Elem || d.Elem == player.SecondElem;
+        }
+
         public static bool CanLearnMove(Player player, MoveDef d)
         {
             if (d.LearnLevel > player.Level || (d.Signature != null && d.Signature != player.Stage.Id)) return false;
             if (d.QuilvenLineOnly && player.Partner.Id != "slime-basic") return false;
             if (player.StageIndex == 0 && player.Partner.MovePool != null)
                 return Array.IndexOf(player.Partner.MovePool, d.Id) >= 0 || d.Signature == player.Stage.Id;
+            if (!MoveMatchesType(player, d)) return false;
             if (player.Stage.MoveElements != null) return Array.IndexOf(player.Stage.MoveElements, d.Elem) >= 0;
             return true;
         }

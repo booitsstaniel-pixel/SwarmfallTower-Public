@@ -152,6 +152,7 @@ namespace Swarmfall
             ok &= CheckSave(report);
             ok &= CheckPortalSwarm(report);
             ok &= CheckStarterChoice(report);
+            ok &= CheckLearnsetTypes(report);
             ok &= CheckSlimeForms(report);
             ok &= CheckMusic(report);
             ok &= CheckTypeDesignMoves(report);
@@ -1068,11 +1069,42 @@ namespace Swarmfall
         }
 
         // A new save picks one of three starters, once. Only that one is unlocked, and old IDs carry over.
+        static bool CheckLearnsetTypes(StringBuilder report)
+        {
+            bool ok = true;
+            foreach (Partner partner in Data.Partners)
+            {
+                var run = new Run(); run.Start(partner); Player p = run.Player; p.Level = 100;
+                ok &= Expect(Upgrades.MoveMatchesType(p, Data.Move(partner.Move)), partner.Name + " starting move must match its type", report);
+                var paths = new List<Stage[]> { partner.Stages() };
+                if (partner.Forms != null) foreach (Stage f in partner.Forms)
+                {
+                    var path = new List<Stage> { partner.Stages()[0], f }; path.AddRange(f.Next); paths.Add(path.ToArray());
+                }
+                foreach (Stage[] path in paths) for (int k = 0; k < path.Length; k++)
+                {
+                    p.Stages = path; p.StageIndex = k;
+                    foreach (MoveDef move in Data.MoveList)
+                        if (Upgrades.CanLearnMove(p, move)) ok &= Expect((partner.Id == "slime-basic" && k == 0) || Upgrades.MoveMatchesType(p, move), p.Stage.Name + " cannot learn off-type " + move.Name, report);
+                }
+            }
+            Partner fox = Array.Find(Data.Partners, x => x.Id == "kitseki");
+            ok &= Expect(fox.Starter && fox.Evolutions[0].Level == 10 && fox.Evolutions[1].Level == 22 && fox.Evolutions[1].AddElem == "spirit", "Kitseki evolution levels and final Spirit typing", report);
+            string pathSave = Path.Combine(Path.GetTempPath(), "swarmfall-toyat-" + Guid.NewGuid().ToString("N") + ".txt");
+            try {
+                File.WriteAllText(pathSave, "swarmfall-save 1\nroster=\nnotified=\nlast=golem-stage-i\nstarter=golem-stage-i\nend\n");
+                Profile old = Profile.Load(pathSave);
+                ok &= Expect(!old.NeedsStarter && old.Owns(Array.Find(Data.Partners, x => x.Id == "golem-stage-i")), "existing Toyat starter saves remain playable", report);
+            } finally { File.Delete(pathSave); }
+            report.AppendLine("--- Learnsets: every evolution path, current types, Quilven exception and Toyat compatibility " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
         static bool CheckStarterChoice(StringBuilder report)
         {
             bool ok = true;
             Partner[] starters = Array.FindAll(Data.Partners, x => x.Starter);
-            ok &= Expect(starters.Length == 3 && starters[0].Name == "Chichar" && starters[1].Name == "Fugiri" && starters[2].Name == "Toyat", "the starters should be Chichar, Fugiri and Toyat, in that order", report);
+            ok &= Expect(starters.Length == 3 && starters[0].Name == "Chichar" && starters[1].Name == "Fugiri" && starters[2].Name == "Kitseki", "the starters should be Chichar, Fugiri and Kitseki, in that order", report);
             Partner furrowkit = Array.Find(Data.Partners, x => x.Id == "burrowkit");
             ok &= Expect(furrowkit != null && !furrowkit.Starter && furrowkit.Name == "Furrowkit", "Furrowkit should stay in the roster but no longer be offered as a starter", report);
             foreach (string gone in new[] { "emberkit", "tidepup", "sproutling" }) ok &= Expect(!Array.Exists(Data.Partners, x => x.Id == gone), gone + " should be gone", report);
@@ -1096,21 +1128,21 @@ namespace Swarmfall
             {
                 Profile a = Profile.Load(path);
                 ok &= Expect(a.NeedsStarter && a.OwnedCount() == 0, "a new save should have nothing unlocked", report);
-                Partner toyat = Array.Find(starters, x => x.Name == "Toyat"), fugiri = Array.Find(starters, x => x.Name == "Fugiri");
+                Partner kitseki = Array.Find(starters, x => x.Name == "Kitseki"), fugiri = Array.Find(starters, x => x.Name == "Fugiri");
                 ok &= Expect(!a.ChooseStarter(Array.Find(Data.Partners, x => x.Id == "skitter")) && a.NeedsStarter, "only a starter can be chosen", report);
-                ok &= Expect(a.ChooseStarter(toyat) && !a.NeedsStarter, "choosing a starter should work", report);
-                ok &= Expect(a.OwnedCount() == 1 && a.Owns(toyat) && !a.Owns(fugiri), "only the chosen starter should be unlocked", report);
+                ok &= Expect(a.ChooseStarter(kitseki) && !a.NeedsStarter, "choosing a starter should work", report);
+                ok &= Expect(a.OwnedCount() == 1 && a.Owns(kitseki) && !a.Owns(fugiri), "only the chosen starter should be unlocked", report);
                 ok &= Expect(!a.ChooseStarter(fugiri) && !a.Owns(fugiri), "a save can only choose once", report);
 
                 Profile b = Profile.Load(path);
-                ok &= Expect(!b.NeedsStarter && b.Owns(toyat) && !b.Owns(fugiri) && b.LastPartner == toyat.Id, "the choice should survive a reload", report);
+                ok &= Expect(!b.NeedsStarter && b.Owns(kitseki) && !b.Owns(fugiri) && b.LastPartner == kitseki.Id, "the choice should survive a reload", report);
 
                 // The other starters are earned like everyone else, and can really be caught.
                 ok &= Expect(!b.Ready(fugiri), "other starters should begin locked", report);
                 b.Add(fugiri.ChallengeCounter, fugiri.ChallengeTarget);
                 ok &= Expect(b.Ready(fugiri) && b.NextTarget() == fugiri, "another starter's challenge should make it available", report);
                 var run = new Run(b);
-                run.Start(toyat);
+                run.Start(kitseki);
                 run.GodMode = true;
                 run.Capture.SpawnWild(Data.WildDef(fugiri.Id));
                 ok &= Expect(run.Capture.State == CaptureState.Roaming && run.Capture.WildName == fugiri.Name, "another starter should appear in the wild", report);
@@ -1888,7 +1920,8 @@ namespace Swarmfall
         static bool CheckFusions(StringBuilder report)
         {
             var run = new Run();
-            run.Start(Data.Partners[2]);
+            run.Start(Array.Find(Data.Partners, x => x.Id == "golem-stage-i"));
+            run.Player.StageIndex = 2;
             Player p = run.Player;
             p.Moves.Clear();
             foreach (string id in new[] { "razor-seed", "spore-cloud", "skyfall", "droplet" })
@@ -1901,7 +1934,9 @@ namespace Swarmfall
             var names = new List<string>();
             foreach (FusionOption o in options) names.Add(o.A.Def.Name + "+" + o.B.Def.Name + "=" + o.Def.Name);
             report.AppendLine("--- Fusion rules: " + string.Join(", ", names));
-            bool ok = names.Contains("Razor Seed+Spore Cloud=Verdant Gale") && names.Contains("Razor Seed+Skyfall=Glitch") && names.Contains("Razor Seed+Droplet=Bloom Surge") && names.Contains("Skyfall+Droplet=Shock Tide");
+            bool ok = names.Contains("Razor Seed+Spore Cloud=Verdant Gale") && names.Contains("Razor Seed+Droplet=Bloom Surge");
+            ok &= Expect(options.TrueForAll(o => Upgrades.MoveMatchesType(p, o.Def)), "fusion offers must match current typing", report);
+            if (options.Count == 0) return false;
             Moves.Fuse(p, options[0]);
             p.AddDrone();
             run.GodMode = true;
@@ -2204,7 +2239,7 @@ namespace Swarmfall
             }
             if (frames == 36)
             {
-                if (run.Profile.StarterChoice != "golem-stage-i" || run.Profile.OwnedCount() != 1) throw new InvalidOperationException("Clicking through the window did not unlock only Toyat.");
+                if (run.Profile.StarterChoice != "kitseki" || run.Profile.OwnedCount() != 1) throw new InvalidOperationException("Clicking through the window did not unlock only Kitseki.");
                 pendingShot = "2-roster";
             }
             if (frames == 44)

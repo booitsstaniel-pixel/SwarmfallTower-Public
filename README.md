@@ -20,6 +20,14 @@ It needs no install and no internet. It only needs the .NET Framework 4 and Open
 Windows may warn that the file is from an unknown publisher the first time you run it. Keep `Swarmfall.exe` in a
 folder you own, such as Documents, so it can update itself.
 
+## Android
+
+Download [Swarmfall.apk](Swarmfall.apk) for Android 10 or newer. Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
+
+## Release 16
+
+Kitseki, Nogiseki and Kyubishi join with their approved sprite sheets. Kitseki replaces Toyat as the Stone starter. Newly learned attacks and offered fusion results match current types. Base Quilven keeps its special multi-type pool and Mercuric Haze reward. Previously learned attacks remain after evolution.
+
 ## Updating
 
 Click **Start Run** on the title screen, then **Check for updates** at the top right. If a newer release is out, click again to download
@@ -53,15 +61,16 @@ type, with up to 2 allies at a time.
 
 ## Creatures
 
-The first time you play, choose **Chichar** (Volt), **Fugiri** (Tide) or **Toyat** (Stone). The one you pick is
+The first time you play, choose **Chichar** (Volt), **Fugiri** (Tide) or **Kitseki** (Stone). The one you pick is
 the only creature unlocked at the start. Every other creature is earned: complete its challenge, then catch it in
 the wild, and it joins your roster for good. The menu shows each creature's challenge and progress.
 
 - **Chichar** evolves into Bijiban at level 10 and Chamzahar (Volt/Toxic) at level 22.
 - **Fugiri** evolves into Yugiri, then Yuninjo (Tide/Iron).
-- **Toyat** evolves into Eytetl, then Xutetl (Stone/Bloom).
+- **Kitseki** evolves into Nogiseki at level 10, then Kyubishi (Stone/Spirit) at level 22.
+- **Toyat** remains earnable and evolves into Eytetl, then Xutetl (Stone/Bloom). Existing Toyat starter saves keep their choice.
 - **Furrowkit** evolves into Burrowbat, then Borrog (Flame/Stone).
-- **Quilven**, a Basic-type slime, changes into one of 9 typed forms at level 10, matching the type most of its moves have (a tie is random).
+- **Quilven**, a Basic-type slime, changes into one of 9 typed forms from level 25. Choose any eligible form or stay Quilven; Pause > Evolve reopens the choice. Remaining Quilven until level 50 grants Mercuric Haze, which stays learned after evolution.
 - **Sleach** (Basic/Iron) evolves into Dealeach at level 16, trading Iron for Volt. Only Dealeach can learn Lightning Charge, a dash forward in the direction you face every few seconds.
 - **Guwug**, a clay jar, becomes whatever it trains to be: at level 10 the stat that grew most picks Wuguun, Gushe
   or Xigu (each gains Toxic), and each grows into Jingu (Spirit), Jiangu (Iron) or Jugu (Stone) at level 22.
@@ -88,6 +97,8 @@ Runs earn Shards, kept even if you quit early. The Lab tab on the menu spends th
 and run tools, such as a fourth move slot and a revive.
 
 ## Saves
+
+Continue Run restores your creature, build and current zone, including its timer and used landmarks. Enemies and loose pickups reset. Android stores saves inside the app.
 
 Progress saves automatically to `%APPDATA%\SwarmfallTower\save.txt`, with the previous version kept as
 `save.txt.bak`. Replacing `Swarmfall.exe` with a newer version keeps your save. A damaged save is set aside rather
