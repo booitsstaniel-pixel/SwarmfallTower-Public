@@ -109,6 +109,7 @@ namespace Swarmfall
         int shotFrame, chestFrame, cursedFrame;
         readonly int discFrame, gemFrame, coinFrame, heartFrame, portalFrame, tradeFrame, riskFrame, chargeFrame, podFrame, machineFrame, fossilFrame, stoneFrame, merchantFrame, droneFrame;
         readonly int[] enemyFrames;
+        readonly float[] enemyDrawScale;
         readonly uint greedTexture;
         readonly Batch greedSprites = new Batch(64), greedGhosts = new Batch(64);
         readonly uint digTexture;
@@ -137,7 +138,7 @@ namespace Swarmfall
             for (int page = 0; page < a.PageCount; page++)
             {
                 atlasTextures[page] = UploadTexture(a.Page(page), Atlas.Size, Atlas.Size, Gl.NEAREST, Gl.CLAMP);
-                outlines[page] = new Batch(1500);
+                outlines[page] = new Batch(4000);
                 sprites[page] = new Batch(4000);
                 flashes[page] = new Batch(1500);
                 ghosts[page] = new Batch(200);
@@ -168,7 +169,8 @@ namespace Swarmfall
             merchantFrame = a.Frame("merchant");
             droneFrame = a.Frame("drone");
             enemyFrames = new int[run.Enemies.Kinds.Count];
-            for (int i = 0; i < enemyFrames.Length; i++) enemyFrames[i] = a.Frame(run.Enemies.Kinds[i].Id);
+            enemyDrawScale = new float[enemyFrames.Length];
+            for (int i = 0; i < enemyFrames.Length; i++) { enemyFrames[i] = a.Frame(run.Enemies.Kinds[i].Id); enemyDrawScale[i] = DrawScale(run.Enemies.Kinds[i].Id); }
         }
 
         static uint LoadPropTexture(string id, bool goldOnly = false)
@@ -513,12 +515,29 @@ namespace Swarmfall
             batch.Quad(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz, x + hx + tx, y + hy + ty, z + hz + tz, x - hx + tx, y - hy + ty, z - hz + tz, u0, v0, u1, v1, r, g, b, a);
         }
 
+        // Your own creature gets a soft warm rim (user, 2026-12-10), so dark creatures such as the Kitseki line stay
+        // visible on dark ground like Ashen Hollow's. It follows the zone light like the sprite itself, so it never
+        // glows at night, and it is warmer and dimmer than the pure white of a targeted enemy.
+        const int PlayerOutline = 3;
+        const float PlayerRimR = 0.82f, PlayerRimG = 0.78f, PlayerRimB = 0.68f;
+
+        // Ordinary enemies get a thin near-black rim (user, 2026-12-10) so brown and dark creatures stay separate
+        // from floors of their own colour, such as Cinder Gate's. Elites, bosses, wild creatures and the target keep
+        // their gold or white outline.
+        const int EnemyOutline = 4;
+
+        // Base Quilven's sheet fills about a third of the area the other starters' sheets do, so it is drawn larger
+        // (user, 2026-12-10). Drawing only: its hitbox and shadow are unchanged.
+        static float DrawScale(string id) { return id == "slime-basic" ? 1.35f : 1; }
+
         void Sprite(float x, float y, float z, float w, float h, int frame, bool flip, float flash, int outline, float tr = 1, float tg = 1, float tb = 1)
         {
             int page = Atlas.PageOf(frame);
             if (outline > 0)
             {
-                if (outline > 1) Billboard(outlines[page], x, y, z, w, h, frame, 0, Layer2Y, flip, 1, 0.72f, 0.1f, 1);
+                if (outline == EnemyOutline) Billboard(outlines[page], x, y, z, w, h, frame, 0, Layer2Y, flip, 0.06f, 0.05f, 0.05f, 1);
+                else if (outline == PlayerOutline) Billboard(outlines[page], x, y, z, w, h, frame, 0, Layer2Y, flip, spriteLight.R * PlayerRimR, spriteLight.G * PlayerRimG, spriteLight.B * PlayerRimB, 1);
+                else if (outline > 1) Billboard(outlines[page], x, y, z, w, h, frame, 0, Layer2Y, flip, 1, 0.72f, 0.1f, 1);
                 else Billboard(outlines[page], x, y, z, w, h, frame, 0, Layer2Y, flip, 1, 1, 1, 1);
             }
             Billboard(sprites[page], x, y, z, w, h, frame, 0, 0, flip, spriteLight.R * tr, spriteLight.G * tg, spriteLight.B * tb, 1);
@@ -543,9 +562,9 @@ namespace Swarmfall
                 float dx = e.X[i] - eyeX, dz = e.Z[i] - eyeZ;
                 if (dx * dx + dz * dz > 6400) continue;
                 bool flip;
-                float h = e.Hgt[i] * 1.25f;
+                float h = e.Hgt[i] * 1.25f * enemyDrawScale[e.Kind[i]];
                 int f = e.Flags[i];
-                int outline = (f & (Flag.Elite | Flag.Boss | Flag.Wild)) != 0 ? 2 : e.Uid[i] == run.TargetUid ? 1 : 0;
+                int outline = (f & (Flag.Elite | Flag.Boss | Flag.Wild)) != 0 ? 2 : e.Uid[i] == run.TargetUid ? 1 : EnemyOutline;
                 Sprite(e.X[i], e.Y[i] - h * 0.08f, e.Z[i], h, h, run.Atlas.CreatureFrame(enemyFrames[e.Kind[i]], e.Fx[i] * rightX + e.Fz[i] * rightZ, e.Fx[i] * fwdX + e.Fz[i] * fwdZ, e.Anim[i] * 2, true, false, out flip), flip, e.Flash[i], outline, e.WetT[i] > 0 ? 0.62f : 1, e.WetT[i] > 0 ? 0.8f : e.BurnT[i] > 0 ? 0.72f : 1, e.BurnT[i] > 0 ? 0.55f : 1);
                 Shadow(e.X[i], e.Y[i] - e.Hover[i], e.Z[i], e.Radius[i] * 1.2f);
             }
@@ -636,10 +655,10 @@ namespace Swarmfall
             bool flip;
             // Blinking signals recovery from a hit. A slide is also invulnerable, but stays solid so its pose reads.
             bool blink = p.Iframes > 0 && p.SlideT <= 0 && (int)(run.Time * 22) % 2 == 0;
-            float size = 2.15f * p.Stage.Scale;
+            float size = 2.15f * p.Stage.Scale * DrawScale(p.Stage.Id);
             float sq = p.Squash + (p.SlideT > 0 ? 0.4f : 0);
             int baseFrame = run.Atlas.Frame(p.Stage.Id);
-            if (!blink || p.FlashT > 0.1f) Sprite(p.X, p.Y - size * 0.08f, p.Z, size * (1 + sq * 0.45f), size * (1 - sq * 0.45f), run.Atlas.CreatureFrame(baseFrame, p.FacingX * rightX + p.FacingZ * rightZ, p.FacingX * e8 + p.FacingZ * e10, p.Anim, p.Moving && p.Grounded, !p.Grounded, out flip), flip, p.FlashT, 0);
+            if (!blink || p.FlashT > 0.1f) Sprite(p.X, p.Y - size * 0.08f, p.Z, size * (1 + sq * 0.45f), size * (1 - sq * 0.45f), run.Atlas.CreatureFrame(baseFrame, p.FacingX * rightX + p.FacingZ * rightZ, p.FacingX * e8 + p.FacingZ * e10, p.Anim, p.Moving && p.Grounded, !p.Grounded, out flip), flip, p.FlashT, PlayerOutline);
             Shadow(p.X, run.Terrain.Surface(p.X, p.Z, p.Y), p.Z, 0.75f * p.Stage.Scale);
             foreach (Drone d in p.Drones)
             {

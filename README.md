@@ -24,6 +24,10 @@ folder you own, such as Documents, so it can update itself.
 
 Download [Swarmfall.apk](Swarmfall.apk) (about 32 MB) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
 
+## Release 17
+
+Creatures are easier to see. Your own creature has a soft warm outline, and ordinary enemies have a thin dark one, so they no longer blend into floors of their own colour. Quilven is drawn larger. 25 creature animations were cleaned up: no stray pixels, no second shadow under Bachibebi's jump, no sideways sliding, and walkers stand on the ground instead of hovering.
+
 ## Release 16
 
 Kitseki, Nogiseki and Kyubishi join with their approved sprite sheets. Kitseki replaces Toyat as the Stone starter. Newly learned attacks and offered fusion results match current types. Base Quilven keeps its special multi-type pool and Mercuric Haze reward. Previously learned attacks remain after evolution.
