@@ -24,6 +24,10 @@ folder you own, such as Documents, so it can update itself.
 
 Download [Swarmfall.apk](Swarmfall.apk) (about 71 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
 
+## Release 20
+
+Corrected Nogiseki’s tail visibility: profiles show three distinct near-side flame tails and at most one partial stone tail behind them, with no pose exceeding five tails. Bachibebi’s four forward-right movement poses now keep a consistent angle. Both Windows and Android include these corrections and the Release 19 gameplay additions.
+
 ## Release 19
 
 Luck matters more. Every item now rolls a rarity that scales its numbers, new moves can arrive already upgraded, and blessings and fusions roll rarities too; luck pushes all of them toward Legendary. And keep an eye out: very rarely, something made of porcelain hops into a zone. Break it before it gets away.
