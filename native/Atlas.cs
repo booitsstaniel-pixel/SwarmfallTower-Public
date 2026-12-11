@@ -32,6 +32,21 @@ namespace Swarmfall
         readonly List<byte[]> pages = new List<byte[]>();
         readonly Dictionary<string, int> frames = new Dictionary<string, int>();
         readonly HashSet<int> directional = new HashSet<int>();
+        readonly Dictionary<int, int> sheetStarts = new Dictionary<int, int>();
+        readonly Dictionary<int, string> sheetNames = new Dictionary<int, string>();
+        public bool PaintedSheet(int frame, out string name, out int local)
+        {
+            int start;
+            if (sheetStarts.TryGetValue(frame, out start)) { name = sheetNames[start]; local = frame - start; return true; }
+            name = null; local = 0; return false;
+        }
+        public static string PaintedName(string id)
+        {
+            string[] ids = { "basic", "flame", "tide", "bloom", "volt", "stone", "iron", "venom", "spirit", "sky" };
+            string[] names = { "quilven", "bublava", "dewdrip", "sapple", "zippadrip", "chunky", "silvury", "darpool", "gooky", "rodney" };
+            for (int i = 0; i < ids.Length; i++) if (id == "slime-" + ids[i]) return names[i];
+            return id;
+        }
         int next;
 
         public int PageCount { get { return pages.Count; } }
@@ -119,6 +134,8 @@ namespace Swarmfall
                 }
                 frames[id] = start;
                 directional.Add(start);
+                sheetNames[start] = PaintedName(id);
+                for (int i = 0; i < SheetCells; i++) sheetStarts[start + i] = start;
             }
         }
 

@@ -77,7 +77,7 @@ namespace Swarmfall
 
     // Draws the world using plain OpenGL 1.1, which any Windows graphics driver supports.
     // Hit flashes and outlines use extra atlas layers instead of shaders, drawn as separate passes.
-    sealed class Renderer
+    sealed partial class Renderer
     {
         const int Layer1X = Atlas.LayerSize;
         const int Layer2Y = Atlas.LayerSize;
@@ -202,6 +202,7 @@ namespace Swarmfall
         // batches are freed.
         public void Release(bool contextLost = false)
         {
+            ReleasePainted(contextLost);
             if (!contextLost) DeleteGl();
             // Every Batch and Batch[] field, so a batch added later can't be forgotten here.
             foreach (FieldInfo f in typeof(Renderer).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
@@ -505,10 +506,11 @@ namespace Swarmfall
             v1 = py + CellUv;
         }
 
-        void Billboard(Batch batch, float x, float y, float z, float w, float h, int frame, int layerX, int layerY, bool flip, float r, float g, float b, float a)
+        void Billboard(Batch batch, float x, float y, float z, float w, float h, int frame, int layerX, int layerY, bool flip, float r, float g, float b, float a, bool painted = false)
         {
             float u0, v0, u1, v1;
-            if (frame < 0) { u0 = v0 = 0; u1 = v1 = 1; }
+            if (painted) { u0 = (frame % 6) / 6f; u1 = u0 + 1 / 6f; v0 = (frame / 6) / 8f; v1 = v0 + 1 / 8f; if (flip) { float t = u0; u0 = u1; u1 = t; } }
+            else if (frame < 0) { u0 = v0 = 0; u1 = v1 = 1; }
             else CellUvs(frame, layerX, layerY, flip, out u0, out v0, out u1, out v1);
             float hx = rightX * w * 0.5f, hy = rightY * w * 0.5f, hz = rightZ * w * 0.5f;
             float tx = upX * h, ty = upY * h, tz = upZ * h;
@@ -540,7 +542,8 @@ namespace Swarmfall
                 else if (outline > 1) Billboard(outlines[page], x, y, z, w, h, frame, 0, Layer2Y, flip, 1, 0.72f, 0.1f, 1);
                 else Billboard(outlines[page], x, y, z, w, h, frame, 0, Layer2Y, flip, 1, 1, 1, 1);
             }
-            Billboard(sprites[page], x, y, z, w, h, frame, 0, 0, flip, spriteLight.R * tr, spriteLight.G * tg, spriteLight.B * tb, 1);
+            if (!PaintedSprite(x, y, z, w, h, frame, flip, spriteLight.R * tr, spriteLight.G * tg, spriteLight.B * tb))
+                Billboard(sprites[page], x, y, z, w, h, frame, 0, 0, flip, spriteLight.R * tr, spriteLight.G * tg, spriteLight.B * tb, 1);
             if (flash > 0.01f) Billboard(flashes[page], x, y, z, w, h, frame, Layer1X, 0, flip, 1, 1, 1, flash);
         }
 
@@ -841,6 +844,7 @@ namespace Swarmfall
                 ghosts[page].Reset();
             }
             rings.Reset();
+            BeginPainted();
             if (run.Player != null && run.State != GameState.Menu)
             {
                 CollectEnemies();
@@ -872,6 +876,7 @@ namespace Swarmfall
             Gl.AlphaFunc(Gl.GREATER, 0.5f);
             DrawPages(outlines);
             DrawPages(sprites);
+            DrawPainted();
             if (chargeTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeTexture); chargeStones.Draw(); }
             if (chargeMarkerTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeMarkerTexture); chargeMarkers.Draw(); }
             if (greedTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, greedTexture); greedSprites.Draw(); }
