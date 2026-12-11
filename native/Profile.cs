@@ -232,7 +232,26 @@ namespace Swarmfall
         }
         public void AddToRoster(Partner p) { roster.Add(p.Id); }
         public bool ChallengeDone(Partner p) { return Get(p.ChallengeCounter) >= p.ChallengeTarget; }
-        public bool Ready(Partner p) { return !Owns(p) && ChallengeDone(p); }
+        // A partner that joins on its challenge alone (Porkcelin) is never waiting to be caught.
+        public bool Ready(Partner p) { return !Owns(p) && ChallengeDone(p) && !p.JoinsOnChallenge; }
+
+        // Hidden creatures appear on the roster once revealed (user, 2026-12-11).
+        public bool Revealed(Partner p) { return !p.Hidden || Owns(p) || Get(p.RevealCounter) > 0; }
+
+        // Adds every creature that joins on its challenge and has just finished it. Returns them, once each.
+        public List<Partner> ClaimJoins()
+        {
+            var joined = new List<Partner>();
+            foreach (Partner p in Data.Partners)
+            {
+                if (!p.JoinsOnChallenge || Owns(p) || !ChallengeDone(p)) continue;
+                AddToRoster(p);
+                notified.Add(p.Id);
+                joined.Add(p);
+            }
+            if (joined.Count > 0) Save();
+            return joined;
+        }
 
         public int OwnedCount()
         {

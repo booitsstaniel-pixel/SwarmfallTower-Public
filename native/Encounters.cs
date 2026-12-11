@@ -266,6 +266,8 @@ namespace Swarmfall
                     c.Run = () =>
                     {
                         run.Money -= price;
+                        // Lifetime spending at the stall unlocks Porkcelin (user, 2026-12-11).
+                        run.Profile.Add("boarderSpent", price);
                         o.Markup *= 1.2f;
                         run.Audio.Coin();
                         give();
@@ -291,16 +293,20 @@ namespace Swarmfall
                 {
                     FusionOption opt = option;
                     if (cards.Count >= 4) break;
+                    // A fusion rolls a rarity like everything else: +15% damage per step above Common (user, 2026-12-11).
+                    Rarity rarity = Upgrades.Roll(run.Player);
+                    int step = Array.IndexOf(Data.Rarities, rarity);
+                    float bonus = 1 + 0.15f * step;
                     cards.Add(new Card
                     {
                         Key = "fuse",
                         Title = opt.Def.Name,
-                        Tag = opt.Def.Tag,
-                        Color = 0xffc53b,
-                        Desc = opt.A.Def.Name + " + " + opt.B.Def.Name + ". " + opt.Def.Desc,
+                        Tag = (step > 0 ? rarity.Label + " " : "") + opt.Def.Tag,
+                        Color = step > 0 ? rarity.Color : 0xffc53bu,
+                        Desc = opt.A.Def.Name + " + " + opt.B.Def.Name + ". " + opt.Def.Desc + (step > 0 ? " +" + (15 * step) + "% damage." : ""),
                         Run = () =>
                         {
-                            Moves.Fuse(run.Player, opt);
+                            Moves.Fuse(run.Player, opt, bonus);
                             run.Hud.Banner(opt.Def.Name, opt.Def.Tag);
                             run.Audio.LevelUp();
                             run.AddTrauma(0.3f);

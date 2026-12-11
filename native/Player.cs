@@ -126,6 +126,15 @@ namespace Swarmfall
         public readonly List<Move> Moves = new List<Move>();
         public readonly Dictionary<string, int> Picks = new Dictionary<string, int>();
         public readonly Dictionary<string, int> ItemCounts = new Dictionary<string, int>();
+        // The summed rarity multipliers of each item held: a Common copy adds 1, a Legendary one 2.6. Effects that
+        // used to grow with the count grow with this instead (user, 2026-12-11).
+        public readonly Dictionary<string, float> ItemPower = new Dictionary<string, float>();
+        // Items whose effect lives in code and grows with ItemPower; their text adds "Effect xN".
+        public static readonly HashSet<string> EffectItems = new HashSet<string> { "thorn-mail", "iron-boots", "slipshell", "ember-core", "storm-coil", "bonk-stick", "reaper-sash", "second-heart" };
+        // Items with nothing a rarity could scale.
+        public static readonly HashSet<string> FixedItems = new HashSet<string> { "master-key", "twin-barrel" };
+        // Whole counts never scale with an item's rarity: you get one air jump, projectile or revive, not 1.4.
+        static readonly HashSet<string> WholeStats = new HashSet<string> { "extraJumps", "extraShots", "revives", "moveCap" };
         public readonly Dictionary<string, float> ElemBonus = new Dictionary<string, float>();
         public readonly HashSet<string> Fused = new HashSet<string>();
         public readonly HashSet<string> Banished = new HashSet<string>();
@@ -166,6 +175,8 @@ namespace Swarmfall
             Stats.Will = partner.Will;
             Stats.Regen = partner.Regen;
             Stats.Magnet = partner.Magnet;
+            Stats.Luck += partner.Luck;
+            Stats.GoldGain += partner.GoldGain;
             Hp = Stats.MaxHp;
             Moves.Add(new Move(partner.Move, Data.Move(partner.Move)));
             ApplyUpgrades();
@@ -247,6 +258,7 @@ namespace Swarmfall
         public void AddItem(ItemDef def, float mult = 1)
         {
             ItemCounts[def.Id] = ItemCount(def.Id) + 1;
+            ItemPower[def.Id] = ItemStrength(def.Id) + mult;
             foreach (StatChange c in def.Stats)
             {
                 if (c.Stat.StartsWith("elem:"))
@@ -258,9 +270,25 @@ namespace Swarmfall
                 }
                 else
                 {
-                    AddStat(c.Stat, c.Mul, c.Value * mult);
+                    // Drawbacks (negative values) and whole counts stay as written.
+                    AddStat(c.Stat, c.Mul, c.Value < 0 || WholeStats.Contains(c.Stat) ? c.Value : c.Value * mult);
                 }
             }
+        }
+
+        // Summed rarity strength of an item, so a Rare copy counts as 1.4. Saves from before rarities count 1 a copy.
+        public float ItemStrength(string id)
+        {
+            float power;
+            if (ItemPower.TryGetValue(id, out power)) return power;
+            return ItemCount(id);
+        }
+
+        // Average rarity multiplier of the copies held, 1 when none.
+        public float ItemMult(string id)
+        {
+            int n = ItemCount(id);
+            return n > 0 ? ItemStrength(id) / n : 1;
         }
 
         public int ItemCount(string id)
@@ -311,9 +339,10 @@ namespace Swarmfall
             foreach (string name in Stats.Names) w.Put("stat", name, Stats.Get(name));
             w.Put("slots", Stats.MoveSlots, Stats.VitaminSlots, Stats.CardOptions);
             foreach (Move m in Moves)
-                w.Put("move", m.Def.Id, m.Level, m.Mods.Dmg, m.Mods.Cd, m.Mods.Area, m.Mods.Speed, m.Mods.Dur, m.Mods.Crit, m.Mods.Count, m.Mods.Pierce);
+                w.Put("move", m.Def.Id, m.Level, m.Mods.Dmg, m.Mods.Cd, m.Mods.Area, m.Mods.Speed, m.Mods.Dur, m.Mods.Crit, m.Mods.Count, m.Mods.Pierce, m.Mods.Bounce);
             foreach (var kv in Picks) w.Put("vitamin", kv.Key, kv.Value);
             foreach (var kv in ItemCounts) w.Put("item", kv.Key, kv.Value);
+            foreach (var kv in ItemPower) w.Put("item-power", kv.Key, kv.Value);
             foreach (var kv in ElemBonus) w.Put("elem", kv.Key, kv.Value);
             foreach (string id in Fused) w.Put("fused", id);
             foreach (string key in Banished) w.Put("banished", key);
@@ -360,6 +389,7 @@ namespace Swarmfall
                 {
                     Dmg = SaveReader.Num(a[2]), Cd = SaveReader.Num(a[3]), Area = SaveReader.Num(a[4]), Speed = SaveReader.Num(a[5]),
                     Dur = SaveReader.Num(a[6]), Crit = SaveReader.Num(a[7]), Count = (int)SaveReader.Num(a[8]), Pierce = (int)SaveReader.Num(a[9]),
+                    Bounce = a.Length > 10 ? (int)SaveReader.Num(a[10]) : 0,
                 };
                 Moves.Add(new Move(def.Id, def, mods) { Level = (int)SaveReader.Num(a[1]) });
             }
@@ -367,6 +397,8 @@ namespace Swarmfall
             foreach (string[] a in r.All("vitamin")) Picks[a[0]] = (int)SaveReader.Num(a[1]);
             ItemCounts.Clear();
             foreach (string[] a in r.All("item")) ItemCounts[a[0]] = (int)SaveReader.Num(a[1]);
+            ItemPower.Clear();
+            foreach (string[] a in r.All("item-power")) ItemPower[a[0]] = SaveReader.Num(a[1]);
             ElemBonus.Clear();
             foreach (string[] a in r.All("elem")) ElemBonus[a[0]] = SaveReader.Num(a[1]);
             Fused.Clear();
@@ -393,7 +425,18 @@ namespace Swarmfall
         }
 
         // A stage that consumes an ally is offered as a choice instead (ConsumeChoice).
-        public bool CanEvolve { get { return StageIndex + 1 < Stages.Length && Level >= Stages[StageIndex + 1].Level && Stages[StageIndex + 1].Consumes == null; } }
+        public bool CanEvolve { get { return StageIndex + 1 < Stages.Length && Level >= Stages[StageIndex + 1].Level && Stages[StageIndex + 1].Consumes == null && run.Money >= Stages[StageIndex + 1].GoldCost; } }
+
+        // The next stage's gold price when the level is reached but the run hasn't the gold yet, else 0.
+        public int GoldShort
+        {
+            get
+            {
+                if (StageIndex + 1 >= Stages.Length) return 0;
+                Stage next = Stages[StageIndex + 1];
+                return next.GoldCost > 0 && Level >= next.Level && run.Money < next.GoldCost ? next.GoldCost : 0;
+            }
+        }
 
         // A creature with forms changes into one picked from its moves instead of following a fixed line.
         public bool NeedsForm { get { return Partner.Forms != null && Partner.Forms[0].Consumes == null && StageIndex == 0 && Level >= Partner.FormLevel; } }
@@ -496,6 +539,7 @@ namespace Swarmfall
         }
 
         string evolutionOffered;
+        int goldTold = -1;
         bool mercuricHazeLearned;
         public List<Stage> EvolutionOptions()
         {
@@ -515,6 +559,11 @@ namespace Swarmfall
                 run.Hud.Toast("Quilven learned Mercuric Haze!");
             }
             List<Stage> options = EvolutionOptions();
+            if (options.Count == 0 && GoldShort > 0 && goldTold != StageIndex)
+            {
+                goldTold = StageIndex;
+                run.Hud.Toast(Stages[StageIndex + 1].Name + " needs " + GoldShort.ToString("N0") + " gold to evolve. It's offered once you have it");
+            }
             if (options.Count == 0) return null;
             string key = Level + ":" + Stage.Id + ":" + string.Join(",", options.ConvertAll(s => s.Id).ToArray());
             if (!manual && evolutionOffered == key) return null;
@@ -523,8 +572,8 @@ namespace Swarmfall
             foreach (Stage option in options)
             {
                 Stage chosen = option;
-                string cost = chosen.Consumes == null ? "" : " Eats " + Data.WildDef(chosen.Consumes).Name + ".";
-                cards.Add(new Card { Key = "evolve:" + chosen.Id, Title = chosen.Name, Tag = "Evolve" + cost, Color = Data.ElemColor(chosen.AddElem ?? chosen.Elem ?? Elem), Desc = chosen.Gain + cost, Run = () => {
+                string cost = chosen.Consumes != null ? " Eats " + Data.WildDef(chosen.Consumes).Name + "." : chosen.GoldCost > 0 ? " Costs " + chosen.GoldCost.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " gold." : "";
+                cards.Add(new Card { Key = "evolve:" + chosen.Id, Title = chosen.Name, Tag = "Evolve" + cost, Color = Data.ElemColor(chosen.AddElem ?? chosen.Elem ?? Elem), Desc = chosen.Gain + (chosen.GoldCost > 0 ? "" : cost), Run = () => {
                     if (!EvolutionOptions().Contains(chosen)) return;
                     if (chosen.Consumes != null) Consume(chosen);
                     else if (StageIndex == 0 && Partner.Forms != null) TakeForm(chosen);
@@ -567,6 +616,11 @@ namespace Swarmfall
         {
             string from = Stage.Name;
             StageIndex++;
+            if (Stage.GoldCost > 0)
+            {
+                run.Money -= Stage.GoldCost;
+                run.Audio.Coin();
+            }
             run.Profile.Add("evolutions");
             Stage next = Stage;
             foreach (StatChange c in next.Stats) AddStat(c.Stat, c.Mul, c.Value);
@@ -647,6 +701,9 @@ namespace Swarmfall
                 Xp -= XpNext;
                 Level++;
                 XpNext = XpForLevel(Level);
+                // The Porkcelin line grows luckier and richer every level.
+                if (Partner.LuckPerLevel > 0) AddStat("luck", false, Partner.LuckPerLevel);
+                if (Partner.GoldPerLevel > 0) AddStat("goldGain", false, Partner.GoldPerLevel);
                 run.Profile.Best("bestLevel", Level);
                 run.PendingLevels++;
             }
@@ -672,7 +729,7 @@ namespace Swarmfall
         {
             if (Stats.Revives < 1) return false;
             Stats.Revives--;
-            Hp = Stats.MaxHp * 0.6f;
+            Hp = Stats.MaxHp * M.Min(1, 0.6f * ItemMult("second-heart"));
             Iframes = 2.5f;
             run.Vfx.RingFx(X, Y, Z, 12, 0xffffff, 0.7f, 0.1f);
             run.Blast(X, Y, Z, 10, Attack(60, true), Elem, 0xffffff, 14, new Status(0, 0, 1), 0, SecondElem, true);
@@ -773,7 +830,7 @@ namespace Swarmfall
                 {
                     SlideT = SlideTime;
                     SlideCd = SlideCooldown;
-                    Iframes = M.Max(Iframes, ItemCount("slipshell") > 0 ? 0.4f : 0.18f);
+                    Iframes = M.Max(Iframes, ItemCount("slipshell") > 0 ? 0.4f * ItemMult("slipshell") : 0.18f);
                     Vx = FacingX * s.Speed * SlideBoost;
                     Vz = FacingZ * s.Speed * SlideBoost;
                     vfx.Dust(X, Y, Z, 0xe8d8c0, 8, 4);
@@ -887,7 +944,7 @@ namespace Swarmfall
         {
             Squash = M.Min(0.6f, 0.15f + fall * 0.05f);
             run.Vfx.Dust(X, Y, Z, 0xe8d8c0, 6, 3);
-            int boots = ItemCount("iron-boots");
+            float boots = ItemStrength("iron-boots");
             if (boots > 0 && fall > 1)
             {
                 // The shockwave hits with your Armor in place of Might.

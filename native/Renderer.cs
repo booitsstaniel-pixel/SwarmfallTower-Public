@@ -567,7 +567,7 @@ namespace Swarmfall
                 bool flip;
                 float h = e.Hgt[i] * 1.25f * enemyDrawScale[e.Kind[i]];
                 int f = e.Flags[i];
-                int outline = (f & (Flag.Elite | Flag.Boss | Flag.Wild)) != 0 ? 2 : e.Uid[i] == run.TargetUid ? 1 : EnemyOutline;
+                int outline = (f & (Flag.Elite | Flag.Boss | Flag.Wild | Flag.Treasure)) != 0 ? 2 : e.Uid[i] == run.TargetUid ? 1 : EnemyOutline;
                 Sprite(e.X[i], e.Y[i] - h * 0.08f, e.Z[i], h, h, run.Atlas.CreatureFrame(enemyFrames[e.Kind[i]], e.Fx[i] * rightX + e.Fz[i] * rightZ, e.Fx[i] * fwdX + e.Fz[i] * fwdZ, e.Anim[i] * 2, true, false, out flip), flip, e.Flash[i], outline, e.WetT[i] > 0 ? 0.62f : 1, e.WetT[i] > 0 ? 0.8f : e.BurnT[i] > 0 ? 0.72f : 1, e.BurnT[i] > 0 ? 0.55f : 1);
                 Shadow(e.X[i], e.Y[i] - e.Hover[i], e.Z[i], e.Radius[i] * 1.2f);
             }
@@ -675,12 +675,14 @@ namespace Swarmfall
         void CollectMenu()
         {
             bool menuFlip;
-            for (int k = 0; k < Data.Partners.Length; k++)
+            // Hidden creatures (Porkcelin) stay out of the menu circle until revealed.
+            Partner[] shown = Array.FindAll(Data.Partners, p => run.Profile.Revealed(p));
+            for (int k = 0; k < shown.Length; k++)
             {
-                float a = (float)k / Data.Partners.Length * M.Tau + 0.6f;
+                float a = (float)k / shown.Length * M.Tau + 0.6f;
                 float x = M.Cos(a) * 3, z = M.Sin(a) * 3;
                 float y = run.Terrain.HeightAt(x, z);
-                Sprite(x, y, z, 2.6f, 2.6f, run.Atlas.CreatureFrame(run.Atlas.Frame(Data.Partners[k].Id), 0, -1, (run.MenuT * 3 + k) / 0.6f, true, false, out menuFlip), false, 0, 0);
+                Sprite(x, y, z, 2.6f, 2.6f, run.Atlas.CreatureFrame(run.Atlas.Frame(shown[k].Id), 0, -1, (run.MenuT * 3 + k) / 0.6f, true, false, out menuFlip), false, 0, 0);
                 Shadow(x, y, z, 0.9f);
             }
         }

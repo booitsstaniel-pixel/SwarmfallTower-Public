@@ -158,6 +158,7 @@ namespace Swarmfall
             ok &= CheckTypeDesignMoves(report);
             ok &= CheckGuwugBranches(report);
             ok &= CheckBachibebi(report);
+            ok &= CheckPorkcelin(report);
             ok &= CheckRoster(report);
             ok &= CheckUpgrades(report);
             ok &= CheckSecondTypes(report);
@@ -384,9 +385,18 @@ namespace Swarmfall
                     Advance(run, 2);
                     ok &= Expect(p.StageIndex == stageBefore, partner.Name + " evolved too early", report);
                     p.Level = next.Level;
+                    if (next.GoldCost > 0)
+                    {
+                        // Gold-priced stages (Porkcelin line) wait for the run's gold, then take it.
+                        run.Money = next.GoldCost - 1;
+                        Advance(run, 2);
+                        ok &= Expect(p.StageIndex == stageBefore, partner.Name + " evolved without the gold for " + next.Name, report);
+                        run.Money = next.GoldCost + 5;
+                    }
                     Advance(run, 2);
                     if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                     ok &= Expect(p.Stage == next, partner.Name + " should be " + next.Name + " at level " + next.Level, report);
+                    if (next.GoldCost > 0) ok &= Expect(run.Money == 5, next.Name + " should cost " + next.GoldCost + " gold", report);
                     ok &= Expect(run.Atlas.Frame(p.Stage.Id) >= 0, next.Name + " needs art", report);
                 }
                 ok &= Expect(p.Stats.MaxHp > hpBefore || partner.Id == "none", partner.Name + " should gain HP from evolving", report);
@@ -1171,6 +1181,96 @@ namespace Swarmfall
         }
 
         // Bachi creatures evolve by eating a caught ally or a beaten elite, after asking; the roster keeps the creature.
+        // Porkcelin (user, 2026-12-11): hidden until broken, joins after a fortune spent at the stall, grows luck and
+        // gold, fires bouncing coins; every item and new move rolls a rarity that luck improves.
+        static bool CheckPorkcelin(StringBuilder report)
+        {
+            bool ok = true;
+            Partner pork = Array.Find(Data.Partners, x => x.Id == "porkcelin");
+            ok &= Expect(pork != null && Data.WildDef("porkcelin") != null, "porkcelin should exist", report);
+            if (pork == null) return false;
+            var run = new Run();
+            run.Start(Data.Partners[0]);
+            run.GodMode = true;
+            Profile prof = run.Profile;
+            ok &= Expect(!prof.Revealed(pork) && !prof.Ready(pork), "porkcelin should start hidden", report);
+
+            // The treasure pig: runs, never hurts, and breaking it reveals the box and drops gold.
+            run.State = GameState.Play;
+            run.Treasure.Spawn();
+            ok &= Expect(run.Treasure.Active, "a treasure porkcelin should spawn", report);
+            int t = -1;
+            for (int i = 0; i < run.Enemies.Count; i++) if (!run.Enemies.Dead[i] && (run.Enemies.Flags[i] & Flag.Treasure) != 0) t = i;
+            ok &= Expect(t >= 0, "the treasure porkcelin should carry its flag", report);
+            if (t >= 0)
+            {
+                int coinsBefore = run.Pickups.Items.FindAll(d => d.Kind == Pickups.Coin).Count;
+                run.DamageEnemy(t, 1e7f, "basic", default(HitOpts));
+                Advance(run, 2);
+                ok &= Expect(prof.Get("porkcelinBroken") == 1 && prof.Revealed(pork), "breaking it should reveal porkcelin", report);
+                ok &= Expect(run.Pickups.Items.FindAll(d => d.Kind == Pickups.Coin).Count >= coinsBefore + 20, "breaking it should drop a pile of gold", report);
+                ok &= Expect(!prof.Owns(pork), "breaking it should not add it to the roster", report);
+            }
+            float rare = run.Treasure.ChanceNow;
+            run.Player.Stats.Luck += 1;
+            ok &= Expect(run.Treasure.ChanceNow > rare * 1.9f && rare < 0.05f, "it should be rare, and luck should raise the chance", report);
+            run.Player.Stats.Luck -= 1;
+
+            // Spending at Boarder's stall unlocks it straight onto the roster.
+            prof.Add("boarderSpent", Data.PorkcelinSpend - 1);
+            Advance(run, 70);
+            ok &= Expect(!prof.Owns(pork), "porkcelin should wait for the whole sum", report);
+            prof.Add("boarderSpent", 1);
+            Advance(run, 70);
+            ok &= Expect(prof.Owns(pork) && !prof.Ready(pork), "porkcelin should join once the sum is spent", report);
+
+            // Its own run: luck and gold from the start and each level, and Spare Change.
+            var own = new Run();
+            own.Start(pork);
+            own.GodMode = true;
+            Player p = own.Player;
+            float luck = p.Stats.Luck, gold = p.Stats.GoldGain;
+            ok &= Expect(luck >= 0.15f && gold >= 1.15f, "porkcelin should start with extra luck and gold", report);
+            ok &= Expect(p.Moves.Count == 1 && p.Moves[0].Id == "spare-change", "porkcelin should start with Spare Change", report);
+            p.AddXp(p.XpNext * 0.999f + 1);
+            ok &= Expect(p.Stats.Luck > luck && p.Stats.GoldGain > gold, "luck and gold should rise with each level", report);
+            string[] pool = Upgrades.PoolOf(Data.Move("spare-change"));
+            ok &= Expect(pool.Length == 3 && Array.IndexOf(pool, "count") >= 0 && Array.IndexOf(pool, "cd") >= 0 && Array.IndexOf(pool, "bounce") >= 0, "spare change should level projectiles, attack speed and bounces", report);
+
+            // A coin bounces on to a second enemy.
+            own.Enemies.Clear();
+            own.Projectiles.Clear();
+            float px = p.X, pz = p.Z, ground = own.Terrain.HeightAt(px + 4, pz);
+            int a = own.Enemies.Spawn("skitter", px + 4, pz, 50, 0);
+            int b = own.Enemies.Spawn("skitter", px + 4, pz + 4, 50, 0);
+            if (a >= 0 && b >= 0)
+            {
+                own.Enemies.Speed[a] = own.Enemies.Speed[b] = 0;
+                float hpA = own.Enemies.Hp[a], hpB = own.Enemies.Hp[b];
+                Shot s = own.Projectiles.Spawn();
+                s.X = px + 2; s.Z = pz; s.Y = own.Enemies.Y[a] + 0.6f;
+                s.Vx = 20; s.Vz = 0; s.Life = 2; s.Dmg = 5; s.Elem = "stone"; s.Color = 0xffd24a; s.Bounce = 1; s.Coins = true;
+                for (int f = 0; f < 60; f++) { own.Enemies.Update(1 / 60f); own.Projectiles.Update(1 / 60f); }
+                ok &= Expect(own.Enemies.Hp[a] < hpA && own.Enemies.Hp[b] < hpB, "a coin should bounce from one enemy to the next", report);
+            }
+
+            // Luck and rarity: items and new moves roll rarities, and the strength follows.
+            p.Stats.Luck = 20000;
+            List<Card> items = Upgrades.RollItemCards(p, 3, 0);
+            ok &= Expect(items.Count == 3 && items.TrueForAll(c => c.Tag.StartsWith("Legendary") || Player.FixedItems.Contains(c.Key.Substring(5))), "high luck should roll legendary items: " + string.Join(" | ", items.ConvertAll(c => c.Tag).ToArray()), report);
+            ItemDef stone = Array.Find(Data.Items, d => d.Id == "whetstone");
+            ok &= Expect(Upgrades.ItemText(stone, 2.6f).Contains("+2.1%"), "a legendary whetstone should say +2.1% might: " + Upgrades.ItemText(stone, 2.6f), report);
+            float might = p.Stats.Might;
+            p.AddItem(stone, 2.6f);
+            ok &= Expect(Math.Abs(p.Stats.Might / might - (1 + 0.008f * 2.6f)) < 0.0001f, "a legendary whetstone should give 2.6 times the might", report);
+            ItemDef boots = Array.Find(Data.Items, d => d.Id == "spring-boots");
+            float jumps = p.Stats.ExtraJumps;
+            p.AddItem(boots, 2.6f);
+            ok &= Expect(p.Stats.ExtraJumps == jumps + 1, "whole counts like air jumps should not scale", report);
+            ok &= Expect(Upgrades.ItemText(boots, 2.6f).Contains("+1 air jump") && Upgrades.ItemText(boots, 2.6f).Contains("+39%"), "spring boots text should scale jump height only: " + Upgrades.ItemText(boots, 2.6f), report);
+            return ok;
+        }
+
         static bool CheckBachibebi(StringBuilder report)
         {
             bool ok = true;

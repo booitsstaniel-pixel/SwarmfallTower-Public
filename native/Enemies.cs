@@ -351,9 +351,9 @@ namespace Swarmfall
                 {
                     UpdateBoss(i, dt, nx, nz, speed, ref vx, ref vz);
                 }
-                else if ((flags & Flag.Wild) != 0)
+                else if ((flags & (Flag.Wild | Flag.Treasure)) != 0)
                 {
-                    // Wild creatures keep their distance, circling away instead of attacking.
+                    // Wild creatures (and the treasure Porkcelin) keep their distance, circling away instead of attacking.
                     float circle = M.Sin(Anim[i] * 0.3f) > 0 ? 1 : -1;
                     if (dist < 11)
                     {
@@ -475,7 +475,7 @@ namespace Swarmfall
                     Z[i] += oz * push * (1 - share);
                     player.CrowdX -= ox * push * share;
                     player.CrowdZ -= oz * push * share;
-                    if (StunT[i] <= 0 && player.Hurt(HitOnPlayer(i, Dmg[i], false)))
+                    if (StunT[i] <= 0 && (flags & Flag.Treasure) == 0 && player.Hurt(HitOnPlayer(i, Dmg[i], false)))
                     {
                         player.Shove(-ox, -oz, (flags & (Flag.Boss | Flag.Charger)) != 0 ? 9 : 3.5f);
                         if (player.Stats.Thorns > 0) Hit(i, player.Stats.Thorns, null, default(HitOpts));

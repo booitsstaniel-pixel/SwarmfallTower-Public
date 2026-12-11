@@ -559,16 +559,22 @@ namespace Swarmfall
             foreach (Partner p in Data.Partners) if (p.Id == run.Profile.LastPartner && run.Profile.Owns(p)) selected = p;
             if (selected == null) foreach (Partner p in Data.Partners) if (selected == null && run.Profile.Owns(p)) selected = p;
             if (selected == null) selected = Data.Partners[0];
+            if (!run.Profile.Revealed(selected)) selected = Data.Partners[0];
             return selected;
         }
 
         float RosterX(int i) { return w / 2 - (RosterColumns * RosterW + (RosterColumns - 1) * RosterGap) / 2 + (i % RosterColumns) * (RosterW + RosterGap); }
         float RosterY(int i) { return RosterTop + (i / RosterColumns) * (RosterH + RosterGap); }
-        float DetailY { get { return RosterY(Data.Partners.Length - 1) + RosterH + 14; } }
+        float DetailY { get { return RosterY(Shown().Length - 1) + RosterH + 14; } }
+
+        // The roster boxes: hidden creatures (Porkcelin) only once revealed.
+        Partner[] Shown() { return Array.FindAll(Data.Partners, p => run.Profile.Revealed(p)); }
 
         // Pixel positions of menu controls, for the screenshot script to click. Layout uses the last drawn size.
+        // i is the creature's index in Data.Partners; hidden creatures shift the boxes after them.
         public void RosterPoint(int i, out int px, out int py)
         {
+            i = Math.Max(0, Array.IndexOf(Shown(), Data.Partners[i]));
             px = (int)((RosterX(i) + RosterW / 2) * scale);
             py = (int)((RosterY(i) + RosterH / 2) * scale);
         }
@@ -662,9 +668,11 @@ namespace Swarmfall
             {
                 float used = Wrapped(small, p.Blurb, tx, y + 68, tw, TextCol);
                 string line = "HP " + (int)p.MaxHp + " · Might " + (int)p.Might + " · Focus " + (int)p.Focus + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)");
+                if (p.Luck > 0 || p.GoldGain > 0) line += " · Luck +" + p.Luck + " and gold +" + Math.Round(p.GoldGain * 100) + "%, rising every level";
                 float more = Wrapped(small, line, tx, y + 72 + used, tw, Muted);
                 if (p.Forms != null) Label(small, "Can change form from Lv " + p.FormLevel, tx, y + 76 + used + more, Gold, 0, 1);
                 else if (p.Evolutions.Length == 1) Label(small, "Can evolve from Lv " + p.Evolutions[0].Level, tx, y + 76 + used + more, Gold, 0, 0);
+                else if (p.Evolutions.Length > 0 && p.Evolutions[0].GoldCost > 0) Label(small, "Evolves at Lv " + p.Evolutions[0].Level + " for " + p.Evolutions[0].GoldCost.ToString("N0") + " gold, then Lv " + p.Evolutions[p.Evolutions.Length - 1].Level + " for " + p.Evolutions[p.Evolutions.Length - 1].GoldCost.ToString("N0") + " gold", tx, y + 76 + used + more, Gold, 0, 0);
                 else if (p.Evolutions.Length > 0) Label(small, "Can evolve from Lv " + p.Evolutions[0].Level + " and Lv " + p.Evolutions[p.Evolutions.Length - 1].Level, tx, y + 76 + used + more, Gold, 0, 0);
                 string modeText = run.Mode == GameMode.Survival ? "Mode: Survival (endless)" : "Mode: Classic (3 zones)";
                 if (Button(modeText, StartX, y + 14, StartW, 36, false))
@@ -687,10 +695,17 @@ namespace Swarmfall
                 {
                     long have = Math.Min(profile.Get(p.ChallengeCounter), p.ChallengeTarget);
                     Bar(tx, y + 94, M.Min(tw, 300), 14, (float)have / p.ChallengeTarget, Mint);
-                    Label(small, have + " / " + p.ChallengeTarget, tx + M.Min(tw, 300) + 10, y + 91, Muted, 0, 0);
+                    Label(small, have.ToString("N0") + " / " + p.ChallengeTarget.ToString("N0"), tx + M.Min(tw, 300) + 10, y + 91, Muted, 0, 0);
                 }
-                Label(small, "2. It then appears in the wild during a run.", tx, y + 118, ready ? Gold : Muted, 0, 1);
-                Label(small, "3. Weaken it and catch it to add it to your roster.", tx, y + 140, Muted, 0, 1);
+                if (p.JoinsOnChallenge)
+                {
+                    Label(small, "2. It joins your roster the moment you reach the total.", tx, y + 118, Muted, 0, 1);
+                }
+                else
+                {
+                    Label(small, "2. It then appears in the wild during a run.", tx, y + 118, ready ? Gold : Muted, 0, 1);
+                    Label(small, "3. Weaken it and catch it to add it to your roster.", tx, y + 140, Muted, 0, 1);
+                }
                 Button("Not on your roster yet", StartX, y + 106, StartW, 48, false, false);
             }
         }
@@ -822,7 +837,7 @@ namespace Swarmfall
                 return;
             }
             Label(small, (run.Mode == GameMode.Survival ? "One map, a boss every 5 minutes, and a horde that never stops. How long can you last?" : "Cross three open zones, each with a guardian to beat.") + " Your moves fire on their own, so your job is to explore, build, and stay alive.", cx, 78, TextCol, 1);
-            Label(small, "Shards " + profile.Get("shards") + "  ·  Roster " + profile.OwnedCount() + " of " + Data.Partners.Length + "  ·  Runs " + profile.Get("runs") + "  ·  Clears " + profile.Get("wins") + "  ·  Knockouts " + profile.Get("kills") + "  ·  Best level " + profile.Get("bestLevel") + (profile.Get("survivalBest") > 0 ? "  ·  Best Survival " + Clock(profile.Get("survivalBest")) : ""), cx, 108, Gold, 1);
+            Label(small, "Shards " + profile.Get("shards") + "  ·  Roster " + profile.OwnedCount() + " of " + Shown().Length + "  ·  Runs " + profile.Get("runs") + "  ·  Clears " + profile.Get("wins") + "  ·  Knockouts " + profile.Get("kills") + "  ·  Best level " + profile.Get("bestLevel") + (profile.Get("survivalBest") > 0 ? "  ·  Best Survival " + Clock(profile.Get("survivalBest")) : ""), cx, 108, Gold, 1);
             float tabX = RosterX(0);
             if (Button("< Title", 16, 16, 110, 36, false)) Back();
             if (Button(menuLab ? "Roster" : "Roster (open)", tabX, TabY, TabW, TabH, false)) menuLab = false;
@@ -834,7 +849,8 @@ namespace Swarmfall
                 if (profile.Warning != null) Wrapped(small, profile.Warning, cx, h - 40, w - 80, Danger, 1);
                 return;
             }
-            for (int i = 0; i < Data.Partners.Length; i++) RosterCard(Data.Partners[i], i);
+            Partner[] shown = Shown();
+            for (int i = 0; i < shown.Length; i++) RosterCard(shown[i], i);
             float left = RosterX(0);
             float width = RosterColumns * RosterW + (RosterColumns - 1) * RosterGap;
             RosterDetail(Selected(), left, DetailY, width);
@@ -992,7 +1008,7 @@ namespace Swarmfall
             Bar(bx, 44, bw, 20, p.Hp / s.MaxHp, 0x3fd27c);
             Label(small, (int)Math.Ceiling(p.Hp) + " / " + (int)Math.Ceiling(s.MaxHp), bx + bw / 2, 44, TextCol, 1, 1);
             Bar(bx, 66, bw, 9, p.Xp / p.XpNext, Mint);
-            if (p.StageIndex + 1 < p.Stages.Length) Label(small, "Can evolve from Lv " + p.Stages[p.StageIndex + 1].Level, bx, 77, Muted, 0, 1);
+            if (p.StageIndex + 1 < p.Stages.Length) Label(small, "Can evolve from Lv " + p.Stages[p.StageIndex + 1].Level + (p.Stages[p.StageIndex + 1].GoldCost > 0 ? " for " + p.Stages[p.StageIndex + 1].GoldCost.ToString("N0") + " gold" : ""), bx, 77, Muted, 0, 1);
             else if (p.Partner.Forms != null && p.StageIndex == 0) Label(small, "Can change form from Lv " + p.Partner.FormLevel, bx, 77, Muted, 0, 1);
             else if (p.SecondElem != null) Label(small, Data.Elements[p.Elem].Name + " / " + Data.Elements[p.SecondElem].Name, bx, 77, Muted, 0, 1);
             List<Drone> allies = p.Allies();
@@ -1233,6 +1249,7 @@ namespace Swarmfall
             BuildColumn("Allies", allyRows, x + colW, y + 200);
 
             float by = h - 90;
+            if (p.GoldShort > 0) Label(small, p.Stages[p.StageIndex + 1].Name + " costs " + p.GoldShort.ToString("N0") + " gold (you have " + run.Money.ToString("N0") + ")", cx, by - 78, Gold, 1, 0);
             if (Button("Evolve", cx - 80, by - 54, 160, 42, false, p.EvolutionOptions().Count > 0)) { run.OfferEvolution(); return; }
             if (Button("Resume", cx - 170, by, 160, 46, true)) run.Resume();
             if (Button("Quit to menu", cx + 10, by, 160, 46, false))

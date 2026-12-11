@@ -6,7 +6,7 @@ namespace Swarmfall
     sealed class MoveMods
     {
         public float Dmg = 1, Cd = 1, Area = 1, Speed = 1, Dur = 1, Crit;
-        public int Count, Pierce;
+        public int Count, Pierce, Bounce;
     }
 
     sealed class Move
@@ -89,12 +89,12 @@ namespace Swarmfall
             return options;
         }
 
-        public static void Fuse(Player player, FusionOption o)
+        public static void Fuse(Player player, FusionOption o, float rarityDmg = 1)
         {
-            // The fusion inherits part of what you invested in both moves.
+            // The fusion inherits part of what you invested in both moves, and its rarity roll adds damage.
             var mods = new MoveMods
             {
-                Dmg = M.Sqrt(o.A.Mods.Dmg * o.B.Mods.Dmg),
+                Dmg = M.Sqrt(o.A.Mods.Dmg * o.B.Mods.Dmg) * rarityDmg,
                 Cd = M.Sqrt(o.A.Mods.Cd * o.B.Mods.Cd),
                 Area = M.Sqrt(o.A.Mods.Area * o.B.Mods.Area),
             };
@@ -158,6 +158,9 @@ namespace Swarmfall
             s.Special = m.Def.Special;
             s.Color = ColorOf(m);
             s.Pierce = m.Def.Pierce + m.Mods.Pierce;
+            s.Bounce = m.Def.Bounce + m.Mods.Bounce;
+            s.Coins = m.Def.Coins;
+            if (m.Def.Coins) { s.Color = 0xffd24a; s.Size = 0.6f; }
             s.St = m.Def.St;
             s.CritBonus = m.Mods.Crit;
             return s;
@@ -635,6 +638,7 @@ namespace Swarmfall
             { "pierce", new ModDef { Low = 1, High = 2, Whole = true, Label = v => "+" + v + " pierce", Apply = (m, v) => m.Pierce += (int)v } },
             { "speed", new ModDef { Low = 0.15f, High = 0.32f, Label = v => "+" + Pct(v) + " speed", Apply = (m, v) => m.Speed *= 1 + v } },
             { "crit", new ModDef { Low = 0.05f, High = 0.11f, Label = v => "+" + Pct(v) + " crit", Apply = (m, v) => m.Crit += v } },
+            { "bounce", new ModDef { Low = 1, High = 2, Whole = true, Label = v => "+" + v + (v > 1 ? " bounces" : " bounce"), Apply = (m, v) => m.Bounce += (int)v } },
             { "dur", new ModDef { Low = 0.2f, High = 0.42f, Label = v => "+" + Pct(v) + " duration", Apply = (m, v) => m.Dur *= 1 + v } },
         };
 
@@ -657,9 +661,12 @@ namespace Swarmfall
             }
         }
 
+        // Luck lifts every step of the ladder (user, 2026-12-11): each rarity's weight is multiplied by (1 + luck)
+        // once per step above Common, so luck makes Legendary grow fastest instead of only thinning out Commons.
         static Rarity RollRarity(float luck)
         {
-            return M.Weighted(Data.Rarities, r => r.Id == "common" ? r.Weight : r.Weight * (1 + luck));
+            float lift = 1 + M.Max(0, luck);
+            return M.Weighted(Data.Rarities, r => r.Weight * (float)Math.Pow(lift, Array.IndexOf(Data.Rarities, r)));
         }
 
         static Card MoveCard(Player player, Move m)
@@ -699,19 +706,46 @@ namespace Swarmfall
             };
         }
 
+        // A new move rolls a rarity too (user, 2026-12-11: luck affects every move and item). Above Common it
+        // arrives with one free upgrade per rarity step, as strong as a level-up of that rarity.
         static Card NewMoveCard(Player player, string id)
         {
             MoveDef def = Data.Move(id);
+            Rarity rarity = RollRarity(player.Stats.Luck);
+            int index = Array.IndexOf(Data.Rarities, rarity);
+            float t = index / (float)(Data.Rarities.Length - 1);
+            var pool = new List<string>(PoolOf(def));
+            var keys = new List<string>();
+            var values = new List<float>();
+            var texts = new List<string>();
+            while (keys.Count < index && pool.Count > 0)
+            {
+                int at = M.RangeInt(0, pool.Count);
+                string key = pool[at];
+                pool.RemoveAt(at);
+                ModDef mod = Mods[key];
+                float value = mod.Whole ? (index >= 3 ? mod.High : mod.Low) : M.Lerp(mod.Low, mod.High, t);
+                keys.Add(key);
+                values.Add(value);
+                texts.Add(mod.Label(value));
+            }
             return new Card
             {
                 Key = "new:" + id,
                 Title = def.Name,
-                Tag = "New move - " + Data.Elements[def.Elem].Name + (def.Special ? " special" : " physical"),
-                Color = Data.ElemColor(def.Elem),
-                Desc = def.Desc,
-                Run = () => player.Moves.Add(new Move(id, def)),
+                Tag = (index > 0 ? rarity.Label + " - " : "") + "New move - " + Data.Elements[def.Elem].Name + (def.Special ? " special" : " physical"),
+                Color = index > 0 ? rarity.Color : Data.ElemColor(def.Elem),
+                Desc = def.Desc + (texts.Count > 0 ? " Starts with " + string.Join(", ", texts) + "." : ""),
+                Run = () =>
+                {
+                    var move = new Move(id, def);
+                    for (int k = 0; k < keys.Count; k++) Mods[keys[k]].Apply(move.Mods, values[k]);
+                    player.Moves.Add(move);
+                },
             };
         }
+
+        public static Rarity Roll(Player player) { return RollRarity(player.Stats.Luck); }
 
         static string AmountText(PassiveDef def, float amount)
         {
@@ -832,21 +866,42 @@ namespace Swarmfall
                 if (!used.Add(def.Id)) continue;
                 int held = player.ItemCount(def.Id);
                 Rarity r = Data.Rarities[Data.TierIndex(def.Tier)];
-                // A rolled item takes its own rarity, which luck improves, and that sets its strength.
-                Rarity roll = def.Rolled ? RollRarity(player.Stats.Luck) : null;
-                float mult = roll != null ? roll.Mult : 1;
+                // Every item takes its own rarity roll, which luck improves, and that sets its strength (user,
+                // 2026-12-11; Leech Tooth first, 2026-12-10). The item's tier still decides how often it turns up and its price.
+                // Items with nothing to scale (Master Key, Twin Barrel's whole projectile) keep their plain tier.
+                bool fixedItem = Player.FixedItems.Contains(def.Id);
+                Rarity roll = fixedItem ? r : RollRarity(player.Stats.Luck);
+                float mult = fixedItem ? 1 : roll.Mult;
                 cards.Add(new Card
                 {
                     Key = "item:" + def.Id,
                     Title = def.Name,
                     Tier = def.Tier,
-                    Tag = (roll != null ? roll.Label + " " + def.Name : r.Label + " item") + (held > 0 ? " - " + held + " of " + def.Max : ""),
-                    Color = roll != null ? roll.Color : r.Color,
-                    Desc = def.Rolled ? string.Format(def.Desc, Pct(def.Stats[0].Value * mult)) : def.Desc,
+                    // "Common item" when the roll matches the tier, else "Epic roll, Common item".
+                    Tag = (roll == r ? r.Label + " item" : roll.Label + " roll, " + r.Label + " item") + (held > 0 ? " - " + held + " of " + def.Max : ""),
+                    Color = roll.Color,
+                    Desc = ItemText(def, mult),
                     Run = () => player.AddItem(def, mult),
                 });
             }
             return cards;
+        }
+
+        // Item text with the rolled strength: Leech Tooth fills {0}; elsewhere each "+number" is scaled, except
+        // whole counts (air jumps, projectiles), and drawbacks stay as written. Effects with no number say how much stronger they are.
+        public static string ItemText(ItemDef def, float mult)
+        {
+            if (def.Rolled) return string.Format(def.Desc, Pct(def.Stats[0].Value * mult));
+            if (mult == 1) return def.Desc;
+            bool scaled = false;
+            string text = System.Text.RegularExpressions.Regex.Replace(def.Desc, @"\+(\d+(?:\.\d+)?)(?!\d)(?! (?:air jump|projectile))", m =>
+            {
+                scaled = true;
+                double v = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * mult;
+                return "+" + (v < 10 ? Math.Round(v, 1) : Math.Round(v)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            });
+            if (!scaled || Player.EffectItems.Contains(def.Id)) text += " Effect x" + Math.Round(mult, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".";
+            return text;
         }
 
         public static List<Card> RollBlessings(Player player, float strength)
@@ -858,13 +913,14 @@ namespace Swarmfall
                 int at = M.RangeInt(0, pool.Count);
                 PassiveDef def = pool[at];
                 pool.RemoveAt(at);
-                float amount = def.Value * 1.5f * strength;
+                Rarity rarity = RollRarity(player.Stats.Luck);
+                float amount = def.Value * 1.5f * strength * rarity.Mult;
                 cards.Add(new Card
                 {
                     Key = "bless:" + def.Id,
                     Title = def.Name,
-                    Tag = strength > 1 ? "Ancestral blessing" : "Blessing",
-                    Color = 0xffc53b,
+                    Tag = rarity.Label + " " + (strength > 1 ? "ancestral blessing" : "blessing"),
+                    Color = rarity.Id == "common" ? 0xffc53bu : rarity.Color,
                     Desc = AmountText(def, amount) + " " + def.Desc,
                     Run = () => player.AddStat(def.Stat, def.Mul, amount),
                 });

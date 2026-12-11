@@ -6,7 +6,7 @@ namespace Swarmfall
     // All tuning lives here, so new creatures, moves and floors need no engine changes.
     static class Flag
     {
-        public const int Flying = 1, Shooter = 2, Charger = 4, Elite = 8, Boss = 16, Wild = 32, Downed = 64, Captive = 128;
+        public const int Flying = 1, Shooter = 2, Charger = 4, Elite = 8, Boss = 16, Wild = 32, Downed = 64, Captive = 128, Treasure = 256;
     }
 
     enum Kind { Bolt, Barrage, Boomerang, Nova, Cone, Beam, Lob, Smite, Vortex, Orbit, Aura, Fusion, Lance, Charge }
@@ -59,6 +59,8 @@ namespace Swarmfall
         // A stage reached by eating a creature with this ID, caught as an ally or beaten as an elite this run. You're asked first;
         // an ally is used up for the run, but the creature stays on your roster.
         public string Consumes;
+        // Evolving to this stage also costs this much gold from the run (user, 2026-12-11: the Porkcelin line).
+        public int GoldCost;
     }
 
     sealed class AllyBonus
@@ -83,6 +85,13 @@ namespace Swarmfall
         public int FormLevel;
         public string ChallengeCounter, ChallengeText;
         public long ChallengeTarget;
+        // A hidden creature isn't shown on the roster until RevealCounter is above zero (user, 2026-12-11).
+        public bool Hidden;
+        public string RevealCounter;
+        // Joins the roster as soon as its challenge is done, with no wild catch.
+        public bool JoinsOnChallenge;
+        // Extra luck and gold gain from the start, and more each level (added to Stats.Luck and Stats.GoldGain).
+        public float Luck, GoldGain, LuckPerLevel, GoldPerLevel;
 
         // The stage that adds a second type, or null if this line only ever has one.
         public Stage DualStage()
@@ -151,6 +160,10 @@ namespace Swarmfall
         public string[] Pool;
         // Flat recoil: each cast costs you this share of your max HP, however hard it hits (user, 2026-12-08). Never below 1 HP.
         public float Recoil;
+        // Each shot jumps to this many more enemies after a hit (MoveMods.Bounce adds more).
+        public int Bounce;
+        // Hits can knock gold loose (Spare Change).
+        public bool Coins;
     }
 
     sealed class PassiveDef
@@ -460,6 +473,26 @@ namespace Swarmfall
                 } };
 
         // Creatures that used to be offered in the first-launch window. A save that chose one keeps it as its starter.
+        // Porkcelin line (sheets from Codex; user, 2026-12-11). Hidden until one is broken: it turns up very rarely
+        // in a run (Treasure.cs), and luck raises the chance. Joins once you have spent a fortune at Boarder's stall,
+        // and evolving costs gold from the run. Luck and gold gain grow with every level. Numbers are proposals.
+        public const long PorkcelinSpend = 300000;
+        static readonly Partner Porkcelin =
+            new Partner { Id = "porkcelin", Name = "Porkcelin", Hidden = true, RevealCounter = "porkcelinBroken", JoinsOnChallenge = true,
+                ChallengeCounter = "boarderSpent", ChallengeTarget = PorkcelinSpend, ChallengeText = "Spend 300,000 gold at Boarder's stall, in total across runs.",
+                Role = "Piggy bank", Blurb = "A rigid porcelain piggy bank that hops on stubby legs with a gold coin stuck in its slot. Luck and gold follow it around.",
+                Elem = "stone", Move = "spare-change", MaxHp = 95, Might = 58, Focus = 50, Armor = 60, Will = 48,
+                Luck = 0.15f, GoldGain = 0.15f, LuckPerLevel = 0.006f, GoldPerLevel = 0.006f,
+                Art = new Art { BodyX = 6, BodyY = 5, Head = 5, Ears = "round", Legs = 4, Main = 0xf2e6dc, Accent = 0xc8563c, Belly = 0xf2e6dc },
+                Evolutions = new[] {
+                    new Stage { Id = "pygpot", Name = "Pygpot", Level = 15, GoldCost = 4000, Scale = 1.25f, Blurb = "A terracotta pot pig whose hinged lid pops open as it bounces, showing the coins inside.",
+                        Gain = "Costs 4,000 gold. +30 max HP, +10 armor, +5 will, +6 might, +0.1 luck and +10% gold", Stats = new[] { S("maxHp", 30), S("armor", 10), S("will", 5), S("might", 6), S("luck", 0.1f), S("goldGain", 0.1f) },
+                        Art = new Art { BodyX = 8, BodyY = 6, Head = 6, Ears = "round", Legs = 4, Main = 0xd8784a, Accent = 0xf0c040, Belly = 0xd8784a } },
+                    new Stage { Id = "boarder", Name = "Boarder", Level = 30, GoldCost = 20000, Scale = 1.55f, AddElem = "iron", Blurb = "A low, plated treasure boar that stomps on short, jointed legs.",
+                        Gain = "Costs 20,000 gold. Gains Iron type, +55 max HP, +20 armor, +10 will, +9 might, +0.2 luck and +20% gold", Stats = new[] { S("maxHp", 55), S("armor", 20), S("will", 10), S("might", 9), S("luck", 0.2f), S("goldGain", 0.2f) },
+                        Art = new Art { BodyX = 10, BodyY = 6, Head = 6, Ears = "round", Legs = 4, Tail = true, Main = 0x8a6a3a, Accent = 0xf0c040, Belly = 0xb08850, Angry = true } },
+                } };
+
         public static readonly string[] FormerStarters = { "burrowkit", "golem-stage-i" };
 
         // What a captured ally gives you, by its element.
@@ -564,6 +597,7 @@ namespace Swarmfall
             all.Add(GhostFlower);
             all.Add(Shumako);
             all.Add(Bachibebi);
+            all.Add(Porkcelin);
             all.Add(FromEnemy("skitter", "Scrapper", "A nimble pest that darts around throwing quick jabs.", "quick-jab", 60, 50, 95, 52, 48, 0, "kills", 500, "Get 500 knockouts in total."));
             all.Add(FromEnemy("spitter", "Sniper", "Sprays slowing bubbles from a safe distance.", "bubble-burst", 50, 64, 90, 44, 52, 0, "runs", 3, "Play 3 runs."));
             all.Add(FromEnemy("sporeling", "Spreader", "Surrounds itself with a slowing cloud and heals as it goes.", "spore-cloud", 50, 58, 100, 48, 54, 1, "bestLevel", 15, "Reach level 15 in a run."));
@@ -622,6 +656,9 @@ namespace Swarmfall
             SlimeStarter("wisp-shot", "Wisp Shot", "spirit", Kind.Bolt, 6, "Sends a small bolt of spirit energy at the nearest enemy."),
             SlimeStarter("faint-wail", "Faint Wail", "spirit", Kind.Nova, 6, "Releases a faint spectral cry that hits nearby enemies in every direction."),
             SlimeStarter("breeze-puff", "Breeze Puff", "sky", Kind.Cone, 5, "Blows a short cone of compressed air toward the nearest enemy."),
+            // Porkcelin's signature (user, 2026-12-11): coins that bounce between enemies and knock gold loose.
+            // Level-ups roll only projectiles, attack speed (cooldown) and bounces.
+            new MoveDef { Id = "spare-change", Name = "Spare Change", Elem = "stone", Special = false, Signature = "porkcelin", Kind = Kind.Barrage, Cd = 1.5f, Dmg = 7, Range = 15, Speed = 22, Count = 2, Spread = 0.22f, Bounce = 1, Coins = true, Pool = new[] { "count", "cd", "bounce" }, Desc = "Flings coins at nearby enemies. Each coin bounces on to another enemy, and every hit can knock extra gold loose." },
             new MoveDef { Id = "mercuric-haze", Name = "Mercuric Haze", Elem = "basic", Special = true, Signature = "slime-basic", LearnLevel = 50, Kind = Kind.Nova, Cd = 3.5f, Dmg = 24, Radius = 6, Pool = new[] { "dmg", "cd", "area" }, Desc = "Quilven's level-50 reward for remaining unevolved. Releases red mist with one random damage element per cast. Burn, slow, stun and wet each independently have a 25% chance per target. Kept after evolution." },
             new MoveDef { Id = "ember-shot", Name = "Ember Shot", Elem = "fire", Special = Spec, Kind = Kind.Bolt, Cd = 0.75f, Dmg = 9, Range = 19, Speed = 22, St = new Status(3, 0, 0), Desc = "Fires burning bolts at the nearest enemy." },
             new MoveDef { Id = "flare-ring", Name = "Flare Ring", Elem = "fire", Special = Spec, Kind = Kind.Nova, Cd = 3.2f, Dmg = 16, Radius = 6.5f, St = new Status(4, 0, 0), Knock = 7, Desc = "A blast of fire around you that throws enemies back." },

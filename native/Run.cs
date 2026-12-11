@@ -37,6 +37,7 @@ namespace Swarmfall
         public readonly Encounters Encounters;
         public readonly Director Director;
         public readonly Capture Capture;
+        public readonly Treasure Treasure;
         public readonly Hud Hud;
         public readonly List<Zone> Zones = new List<Zone>();
         readonly List<TimedAction> timers = new List<TimedAction>();
@@ -133,6 +134,7 @@ namespace Swarmfall
             Encounters = new Encounters(this);
             Director = new Director(this);
             Capture = new Capture(this);
+            Treasure = new Treasure(this);
             Hud = new Hud(this);
             Terrain = new Terrain(7, Data.Biomes[0]);
             TerrainVersion++;
@@ -255,6 +257,7 @@ namespace Swarmfall
             Encounters.Placed = Encounters.Items.Count;
             Director.Reset();
             Capture.Reset();
+            Treasure.Reset();
             Player p = Player;
             p.X = 0;
             p.Z = 0;
@@ -300,7 +303,7 @@ namespace Swarmfall
                 lastMegaText = Time;
                 Hud.Text(Enemies.X[i], Enemies.Y[i] + Enemies.Hgt[i] + 1.6f, Enemies.Z[i], "Mega!", Hud.TextCrit);
             }
-            int bonk = Player.ItemCount("bonk-stick");
+            float bonk = Player.ItemStrength("bonk-stick");
             if (bonk > 0 && M.Rand() < 0.03f * bonk)
             {
                 dmg *= 8;
@@ -409,7 +412,7 @@ namespace Swarmfall
             });
             if (target < 0) return;
             lastBolt = Time;
-            float dmg = Enemies.Defended(target, Player.Attack(12 * Player.ItemCount("storm-coil"), true), true);
+            float dmg = Enemies.Defended(target, Player.Attack(12 * Player.ItemStrength("storm-coil"), true), true);
             Vfx.BeamFx(Enemies.X[target], Enemies.Y[target] + 14, Enemies.Z[target], Enemies.X[target], Enemies.Y[target], Enemies.Z[target], Data.ElemColor("volt"), 0.45f, 0.16f);
             Enemies.Hit(target, dmg, "volt", new HitOpts { Stun = 0.2f });
         }
@@ -465,14 +468,15 @@ namespace Swarmfall
             if (M.Rand() < (big ? 1 : 0.38f)) Pickups.Spawn(Pickups.Coin, x, y, z, big ? 12 : 1 + Zone / 2);
             if (M.Rand() < (big ? 0.5f : 0.012f)) Pickups.Spawn(Pickups.Heart, x, y, z, 0);
             if (elite && M.Rand() < 0.3f * LootMult) Encounters.DropChest(x, z);
+            if ((flags & Flag.Treasure) != 0) Treasure.OnBroken(x, y, z);
 
             if (elite && Player.Eats(def.Id))
             {
                 Player.Meals[def.Id] = (Player.Meals.ContainsKey(def.Id) ? Player.Meals[def.Id] : 0) + 1;
                 Hud.Toast(Player.Stage.Name + " can eat the " + def.Name + " you beat");
             }
-            if (Player.ItemCount("reaper-sash") > 0 && Kills % 100 == 0 && Kills <= 3000) Player.AddStat("power", true, 0.001f);
-            int core = Player.ItemCount("ember-core");
+            if (Player.ItemCount("reaper-sash") > 0 && Kills % 100 == 0 && Kills <= 3000) Player.AddStat("power", true, 0.001f * Player.ItemMult("reaper-sash"));
+            float core = Player.ItemStrength("ember-core");
             if (core > 0 && Enemies.BurnT[i] > 0 && M.Rand() < 0.5f)
             {
                 After(0, () => Blast(x, y, z, 3.5f, Player.Attack(10 * core, true), "fire", Data.ElemColor("fire"), 2, new Status(2, 0, 0), 0, null, true));
@@ -565,6 +569,13 @@ namespace Swarmfall
 
         void CheckChallenges()
         {
+            foreach (Partner p in Profile.ClaimJoins())
+            {
+                string news = p.Name + " joined your roster!";
+                RunNews.Add(news);
+                Hud.Banner(news, "Your spending at Boarder's stall paid off");
+                Audio.LevelUp();
+            }
             foreach (Partner p in Profile.TakeNewlyReady())
             {
                 if (Roster.WildDef(p.Id) == null) continue;
@@ -663,6 +674,7 @@ namespace Swarmfall
             Encounters.Update(dt);
             Director.Update(dt);
             Capture.Update(dt);
+            Treasure.Update(dt);
 
             profileCheckT -= dt;
             if (profileCheckT <= 0)
