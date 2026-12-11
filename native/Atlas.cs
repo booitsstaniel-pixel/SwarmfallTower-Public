@@ -79,6 +79,12 @@ namespace Swarmfall
 
         bool LoadCreature(string id)
         {
+            string painted = PaintedName(id) + ".png";
+            string paintedPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "creatures-hd", painted);
+            using (Stream stream = File.Exists(paintedPath) ? File.OpenRead(paintedPath) : Assembly.GetExecutingAssembly().GetManifestResourceStream("creatures-hd/" + painted))
+            {
+                if (stream != null) { LoadPaintedSheet(id, stream, paintedPath); return true; }
+            }
             string name = id + ".png";
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "creatures", name);
             if (File.Exists(path))
@@ -97,7 +103,32 @@ namespace Swarmfall
 
         public void LoadSheet(string id, Stream data, string source)
         {
-            Pixels sheet = Platform.Decode(data, source);
+            LoadPixels(id, Platform.Decode(data, source), source);
+        }
+
+        // Build compact UI sprites and hit/outline masks from the one shipped HD source.
+        // Average premultiplied colour so transparent edge pixels cannot introduce dark fringes.
+        public void LoadPaintedSheet(string id, Stream data, string source)
+        {
+            Pixels hd = Platform.Decode(data, source);
+            if (hd.Width != 768 || hd.Height != 1024) throw new InvalidDataException(source + " must be 768 x 1024.");
+            var compact = new Pixels { Width = 384, Height = 512, Argb = new uint[384 * 512] };
+            for (int y = 0; y < compact.Height; y++) for (int x = 0; x < compact.Width; x++)
+            {
+                int alpha = 0, red = 0, green = 0, blue = 0;
+                for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++)
+                {
+                    uint c = hd.Get(x * 2 + dx, y * 2 + dy); int a = Pixels.A(c);
+                    alpha += a; red += Pixels.R(c) * a; green += Pixels.G(c) * a; blue += Pixels.B(c) * a;
+                }
+                if (alpha != 0) compact.Argb[y * compact.Width + x] = ((uint)((alpha + 2) / 4) << 24)
+                    | ((uint)((red + alpha / 2) / alpha) << 16) | ((uint)((green + alpha / 2) / alpha) << 8) | (uint)((blue + alpha / 2) / alpha);
+            }
+            LoadPixels(id, compact, source);
+        }
+
+        void LoadPixels(string id, Pixels sheet, string source)
+        {
             {
                 int wantW = Cell * SheetColumns, wantH = Cell * SheetRows;
                 if (sheet.Width != wantW || sheet.Height != wantH)

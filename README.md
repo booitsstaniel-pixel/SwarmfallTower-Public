@@ -24,6 +24,10 @@ folder you own, such as Documents, so it can update itself.
 
 Download [Swarmfall.apk](Swarmfall.apk) (about 71 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
 
+## Release 21
+
+Smaller HD-only downloads. Compact UI sprites and masks are generated from HD art instead of shipping duplicate sheets. Lossless image and music-payload compression preserves the artwork and existing decoded audio. The Windows ZIP contains only Swarmfall.exe; all game assets, music and the in-game updater are built in. All current gameplay content and save compatibility are retained.
+
 ## Release 20
 
 Corrected Nogiseki’s tail visibility: profiles show three distinct near-side flame tails and at most one partial stone tail behind them, with no pose exceeding five tails. Bachibebi’s four forward-right movement poses now keep a consistent angle. Both Windows and Android include these corrections and the Release 19 gameplay additions.

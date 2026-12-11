@@ -364,6 +364,15 @@ namespace Swarmfall
         {
             var head = new byte[4];
             int got = stream.Read(head, 0, 4);
+            if (got == 4 && head[0] == 'S' && head[1] == 'W' && head[2] == 'Z' && head[3] == '1')
+            {
+                using (var inflater = new System.IO.Compression.DeflateStream(stream, System.IO.Compression.CompressionMode.Decompress, true))
+                using (var packed = new MemoryStream())
+                {
+                    inflater.CopyTo(packed); packed.Position = 0;
+                    return Adpcm.Decode(packed, out channels, out rate);
+                }
+            }
             stream.Position -= got;
             if (Adpcm.IsPacked(head)) return Adpcm.Decode(stream, out channels, out rate);
             return ReadWav(stream, out channels, out rate);
