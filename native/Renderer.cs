@@ -173,7 +173,7 @@ namespace Swarmfall
             for (int i = 0; i < enemyFrames.Length; i++) { enemyFrames[i] = a.Frame(run.Enemies.Kinds[i].Id); enemyDrawScale[i] = DrawScale(run.Enemies.Kinds[i].Id); }
         }
 
-        static uint LoadPropTexture(string id, bool goldOnly = false)
+        static uint LoadPropTexture(string id, bool goldOnly = false, bool smooth = false)
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "icons", id + ".png");
             using (Stream data = File.Exists(path) ? File.OpenRead(path) : Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/" + id + ".png"))
@@ -189,7 +189,7 @@ namespace Swarmfall
                         rgba[i] = (byte)r; rgba[i + 1] = (byte)g; rgba[i + 2] = (byte)b; rgba[i + 3] = (byte)Pixels.A(c);
                         if (goldOnly && !(r > g * 1.1f && g > b * 1.35f)) rgba[i + 3] = 0;
                     }
-                    return UploadTexture(rgba, image.Width, image.Height, Gl.NEAREST, Gl.CLAMP);
+                    return UploadTexture(rgba, image.Width, image.Height, smooth ? Gl.LINEAR : Gl.NEAREST, Gl.CLAMP);
                 }
             }
         }
@@ -216,6 +216,8 @@ namespace Swarmfall
 
         void DeleteGl()
         {
+            ReleaseMossTextures();
+            ReleaseCrystalTextures();
             for (int i = 0; i < atlasTextures.Length; i++) Gl.DeleteTextures(1, ref atlasTextures[i]);
             uint[] props = { greedTexture, digTexture, podTexture, merchantTexture, chargeTexture, chargeMarkerTexture, chargeGlowTexture };
             for (int i = 0; i < props.Length; i++) if (props[i] != 0) Gl.DeleteTextures(1, ref props[i]);
@@ -268,7 +270,11 @@ namespace Swarmfall
                 Gl.DeleteLists(solidList, 1);
                 Gl.DeleteTextures(1, ref tileTexture);
             }
-            tileTexture = UploadTexture(FloorTile(b), 128, 128, Gl.NEAREST, Gl.REPEAT);
+            ReleaseMossTextures();
+            ReleaseCrystalTextures();
+            if(t.IsMoss) { mossWall=LoadWorldTexture("mossWall"); mossSand=LoadWorldTexture("mossSand"); LoadMossPlants(); }
+            if(t.IsCrystal) LoadCrystalTextures();
+            tileTexture = t.IsMoss ? LoadWorldTexture("mossGround") : t.IsCrystal ? LoadWorldTexture("caveGround") : UploadTexture(FloorTile(b), 128, 128, Gl.NEAREST, Gl.REPEAT);
 
             groundList = Gl.GenLists(1);
             Gl.NewList(groundList, Gl.COMPILE);
@@ -285,13 +291,20 @@ namespace Swarmfall
                 }
             }
             Gl.End();
+            if (t.IsMoss) MossSand(t);
+            if (t.IsCrystal) CrystalIce(t);
             Gl.EndList();
 
             solidList = Gl.GenLists(1);
             Gl.NewList(solidList, Gl.COMPILE);
             Gl.Begin(Gl.TRIANGLES);
-            foreach (Collider o in t.Colliders) Column(o, o.Tall ? b.Pillar : b.Plinth, b);
-            foreach (Prop p in t.Props) Rock(p, b);
+            if (t.IsMoss) MossSolids(t);
+            else if(t.IsCrystal) CrystalSolids(t);
+            else
+            {
+                foreach (Collider o in t.Colliders) Column(o, o.Tall ? b.Pillar : b.Plinth, b);
+                foreach (Prop p in t.Props) Rock(p, b);
+            }
             Gl.End();
             Gl.EndList();
 
@@ -449,11 +462,16 @@ namespace Swarmfall
             eyeY = run.CamTy + 1 + sp * dist + run.ShakeY;
 
             // Lift the camera over any hill or plinth between it and the player, so neither can hide the player.
+            // The sight line checked runs to the creature's feet, not to the point the camera looks at a metre above
+            // them, so a low rock in front can't hide the bottom of the player's own sprite (user, 2026-12-11). Ground
+            // right around the player is left out: the sprite depth pull covers that without lifting the camera.
+            float feetY = run.CamTy + 0.15f;
             for (int k = 1; k <= 8; k++)
             {
                 float t = k / 8f;
-                float ground = run.Terrain.CameraFloor(tx + (eyeX - tx) * t, tz + (eyeZ - tz) * t) + 0.8f;
-                eyeY = M.Max(eyeY, ty + (ground - ty) / t);
+                float ground = run.Terrain.CameraFloor(tx + (eyeX - tx) * t, tz + (eyeZ - tz) * t);
+                eyeY = M.Max(eyeY, ty + (ground + 0.8f - ty) / t);
+                if (k >= 3) eyeY = M.Max(eyeY, feetY + (ground + 0.25f - feetY) / t);
             }
 
             float fx = tx - eyeX, fy = ty - eyeY, fz = tz - eyeZ;
@@ -512,15 +530,34 @@ namespace Swarmfall
             if (painted) { u0 = (frame % 6) / 6f; u1 = u0 + 1 / 6f; v0 = (frame / 6) / 8f; v1 = v0 + 1 / 8f; if (flip) { float t = u0; u0 = u1; u1 = t; } }
             else if (frame < 0) { u0 = v0 = 0; u1 = v1 = 1; }
             else CellUvs(frame, layerX, layerY, flip, out u0, out v0, out u1, out v1);
+            // Color, rim and flash must share the exact same cropped vertices;
+            // different coplanar quads can otherwise fight in the depth buffer.
+            if (!painted && frame >= 0 && AlignedPaintedLayer(batch, x, y, z, w, h, frame, flip, u0, v0, u1, v1, r, g, b, a)) return;
             float hx = rightX * w * 0.5f, hy = rightY * w * 0.5f, hz = rightZ * w * 0.5f;
             float tx = upX * h, ty = upY * h, tz = upZ * h;
-            batch.Quad(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz, x + hx + tx, y + hy + ty, z + hz + tz, x - hx + tx, y - hy + ty, z - hz + tz, u0, v0, u1, v1, r, g, b, a);
+            float s = DepthPullScale(x, y, z, w, h);
+            float bx = eyeX + (x - eyeX) * s, by = eyeY + (y - eyeY) * s, bz = eyeZ + (z - eyeZ) * s;
+            hx *= s; hy *= s; hz *= s; tx *= s; ty *= s; tz *= s;
+            batch.Quad(bx - hx, by - hy, bz - hz, bx + hx, by + hy, bz + hz, bx + hx + tx, by + hy + ty, bz + hz + tz, bx - hx + tx, by - hy + ty, bz - hz + tz, u0, v0, u1, v1, r, g, b, a);
+        }
+
+        // Pull a sprite toward the camera in depth only (user, 2026-12-11: no sprite art clipping in play).
+        // Scaling the quad about the eye by this keeps its exact place and size on screen, so a slope or kerb at its
+        // feet no longer cuts off the bottom, while walls and rocks a body-length or more in front still hide it.
+        float DepthPullScale(float x, float y, float z, float w, float h)
+        {
+            float cx = x + upX * h * 0.5f - eyeX, cy = y + upY * h * 0.5f - eyeY, cz = z + upZ * h * 0.5f - eyeZ;
+            float dist = M.Hypot(cx, cy, cz);
+            float pull = M.Min(M.Max(w, h) * SpriteDepthPull, SpriteDepthPullMax);
+            return dist > pull * 2 ? 1 - pull / dist : 0.5f;
         }
 
         // Your own creature gets a soft warm rim (user, 2026-12-10), so dark creatures such as the Kitseki line stay
-        // visible on dark ground like Ashen Hollow's. It follows the zone light like the sprite itself, so it never
+        // visible on dark ground like Crystal Caves'. It follows the zone light like the sprite itself, so it never
         // glows at night, and it is warmer and dimmer than the pure white of a targeted enemy.
         const int PlayerOutline = 3;
+        // How far sprites are pulled toward the camera for depth: this share of their size, but no more than the cap (m).
+        const float SpriteDepthPull = 1f, SpriteDepthPullMax = 2.5f;
         const float PlayerRimR = 0.82f, PlayerRimG = 0.78f, PlayerRimB = 0.68f;
 
         // Ordinary enemies get a thin near-black rim (user, 2026-12-10) so brown and dark creatures stay separate
@@ -879,6 +916,8 @@ namespace Swarmfall
             DrawPages(outlines);
             DrawPages(sprites);
             DrawPainted();
+            DrawMossPlants();
+            DrawCrystalProps();
             if (chargeTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeTexture); chargeStones.Draw(); }
             if (chargeMarkerTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeMarkerTexture); chargeMarkers.Draw(); }
             if (greedTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, greedTexture); greedSprites.Draw(); }

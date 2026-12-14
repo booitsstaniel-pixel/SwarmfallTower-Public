@@ -24,6 +24,17 @@ folder you own, such as Documents, so it can update itself.
 
 Download [Swarmfall.apk](Swarmfall.apk) (about 71 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
 
+## Release 22
+
+Two repainted areas: **Crystal Caves** (formerly Ashen Hollow), a gem mine with frozen pools you glide across, and
+**Moss Vault**, mossy ruins with quicksand that slows you down. Every creature line now plays to its own strengths,
+with its own stat spread, growth pattern and favourite moves (offered more often and tagged Favourite). Each run rolls
+a temperament that raises one stat and lowers another. Three-stage lines evolve at levels 16 and 36, and Chichar's
+stages each grow differently, so when you evolve shapes the final build. Stats are weighed at level 100: creatures
+that never evolve, plus Sleach and Quilven, grow faster to keep up. Runs can level past 100 for more picks, and
+**Options > Level-ups** can auto-pick or take gold instead of asking. New Lab upgrades: Brawn, Insight, Plating and
+Resolve.
+
 ## Release 21
 
 Smaller HD-only downloads. Compact UI sprites and masks are generated from HD art instead of shipping duplicate sheets. Lossless image and music-payload compression preserves the artwork and existing decoded audio. The Windows ZIP contains only Swarmfall.exe; all game assets, music and the in-game updater are built in. All current gameplay content and save compatibility are retained.
@@ -71,7 +82,9 @@ it at the guardian stone for bonus gold. Beating it opens a portal and starts th
 and every minute its enemies get tougher, hit harder and move faster, with bursts of elites, until you reach the
 portal and press **E**. The third zone ends with a final boss.
 
-Level-ups offer move upgrades, new moves and vitamins, with limited Refresh, Skip and Banish uses. Items come from
+Level-ups offer move upgrades, new moves and vitamins, with limited Refresh, Skip and Banish uses. Your creature's
+stats also grow a little every level up to 100, along the stats it favours; past 100 you keep levelling for more picks.
+Options > Level-ups can auto-pick or take gold instead of asking, past level 100 or always. Items come from
 chests, the merchant and guardians, and most stack. Two level 8 moves can fuse at a fusion machine: the partner's
 signature pair first, then an element reaction, then a shared element, otherwise Glitch.
 
@@ -85,20 +98,24 @@ The first time you play, choose **Chichar** (Volt), **Fugiri** (Tide) or **Kitse
 the only creature unlocked at the start. Every other creature is earned: complete its challenge, then catch it in
 the wild, and it joins your roster for good. The menu shows each creature's challenge and progress.
 
-- **Chichar** evolves into Bijiban at level 10 and Chamzahar (Volt/Toxic) at level 22.
+- **Chichar** evolves into Bijiban at level 16 and Chamzahar (Volt/Toxic) at level 36. Chichar grows Speed and Focus, Bijiban evenly and Chamzahar Might and Speed, so staying a stage longer changes the final build.
 - **Fugiri** evolves into Yugiri, then Yuninjo (Tide/Iron).
-- **Kitseki** evolves into Nogiseki at level 10, then Kyubishi (Stone/Spirit) at level 22.
+- **Kitseki** evolves into Nogiseki at level 16, then Kyubishi (Stone/Spirit) at level 36.
 - **Toyat** remains earnable and evolves into Eytetl, then Xutetl (Stone/Bloom). Existing Toyat starter saves keep their choice.
 - **Furrowkit** evolves into Burrowbat, then Borrog (Flame/Stone).
 - **Quilven**, a Basic-type slime, changes into one of 9 typed forms from level 25. Choose any eligible form or stay Quilven; Pause > Evolve reopens the choice. Remaining Quilven until level 50 grants Mercuric Haze, which stays learned after evolution.
-- **Sleach** (Basic/Iron) evolves into Dealeach at level 16, trading Iron for Volt. Only Dealeach can learn Lightning Charge, a dash forward in the direction you face every few seconds.
-- **Guwug**, a clay jar, becomes whatever it trains to be: at level 10 the stat that grew most picks Wuguun, Gushe
-  or Xigu (each gains Toxic), and each grows into Jingu (Spirit), Jiangu (Iron) or Jugu (Stone) at level 22.
+- **Sleach** (Basic/Iron) evolves into Dealeach at level 28, trading Iron for Volt. Only Dealeach can learn Lightning Charge, a dash forward in the direction you face every few seconds.
+- **Guwug**, a clay jar, becomes whatever it trains to be: at level 16 its highest stat picks Wuguun, Gushe
+  or Xigu (each gains Toxic), and each grows into Jingu (Spirit), Jiangu (Iron) or Jugu (Stone) at level 36.
 - **Ghost Sprout** (Bloom/Spirit) evolves into Ghost Bell, then Ghost Queen.
 - **Shuma'ko** is a Spirit-type straw spirit.
 - **Bachibebi** grows by eating: a Ramhorn or Shuma'ko caught or beaten as an elite that run makes it Rambachious
   or Shumobachi, and eating the other makes Rambachi'ko (Flame/Spirit). Your roster keeps the creature it ate.
-- Eight more creatures, met as enemies first, can join the roster too.
+- Eight more creatures, met as enemies first, can join the roster too. Creatures that never evolve grow faster, so by
+  level 100 they are about as strong as a final evolution.
+
+The other three-stage lines also evolve at levels 16 and 36. Each run rolls a temperament (+10% to one stat, -10% to
+another, or Even), shown at the start and on the pause screen.
 
 ## Modes and difficulty
 
@@ -114,7 +131,7 @@ the wild, and it joins your roster for good. The menu shows each creature's chal
 ## The Lab
 
 Runs earn Shards, kept even if you quit early. The Lab tab on the menu spends them on permanent upgrades to stats
-and run tools, such as a fourth move slot and a revive.
+and run tools, such as a fourth move slot and a revive. Brawn, Insight, Plating and Resolve each raise one stat.
 
 ## Saves
 

@@ -733,7 +733,7 @@ namespace Swarmfall
             {
                 Key = "new:" + id,
                 Title = def.Name,
-                Tag = (index > 0 ? rarity.Label + " - " : "") + "New move - " + Data.Elements[def.Elem].Name + (def.Special ? " special" : " physical"),
+                Tag = (index > 0 ? rarity.Label + " - " : "") + (Data.Prefers(player.Partner, id) ? "Favourite - " : "") + "New move - " + Data.Elements[def.Elem].Name + (def.Special ? " special" : " physical"),
                 Color = index > 0 ? rarity.Color : Data.ElemColor(def.Elem),
                 Desc = def.Desc + (texts.Count > 0 ? " Starts with " + string.Join(", ", texts) + "." : ""),
                 Run = () =>
@@ -804,7 +804,9 @@ namespace Swarmfall
                 {
                     if (!CanLearnMove(player, d) || player.Fused.Contains(d.Id) || banned.Contains("new:" + d.Id)) continue;
                     if (player.Moves.Exists(m => m.Id == d.Id)) continue;
-                    learnable.Add(d.Id);
+                    // A line's preferred moves are entered several times, so they come up more often.
+                    int copies = Data.Prefers(player.Partner, d.Id) ? Data.PreferredWeight : 1;
+                    for (int c = 0; c < copies; c++) learnable.Add(d.Id);
                 }
             }
             var vitamins = new List<PassiveDef>();

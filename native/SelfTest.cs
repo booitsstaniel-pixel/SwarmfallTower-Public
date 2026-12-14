@@ -137,6 +137,8 @@ namespace Swarmfall
         {
             var report = new StringBuilder();
             bool ok = true;
+            // Runs start Even here; CheckGrowth sets temperaments on purpose.
+            Player.RollTemperaments = false;
             foreach (Partner partner in Data.Partners)
             {
                 if (!partner.Starter && partner.Id != "skitter" && partner.Id != "burrowkit" && partner.Id != "sleach" && partner.Forms == null) continue;
@@ -157,6 +159,8 @@ namespace Swarmfall
             ok &= CheckMusic(report);
             ok &= CheckTypeDesignMoves(report);
             ok &= CheckGuwugBranches(report);
+            ok &= CheckGrowth(report);
+            ok &= CheckPreferred(report);
             ok &= CheckBachibebi(report);
             ok &= CheckPorkcelin(report);
             ok &= CheckRoster(report);
@@ -552,7 +556,7 @@ namespace Swarmfall
                 srun.Projectiles.Clear();
                 sp.Evolve();
                 ok &= Expect(sp.Stage.Name == "Dealeach" && sp.Elem == "basic" && sp.SecondElem == "volt", "Dealeach should be Basic/Volt, with Volt replacing Iron", report);
-                ok &= Expect(sleach.TypeLine() == "BASIC / IRON · VOLT AT LV 16", "Sleach's type line should show the swap: " + sleach.TypeLine(), report);
+                ok &= Expect(sleach.TypeLine() == "BASIC / IRON · VOLT AT LV 28", "Sleach's type line should show the swap: " + sleach.TypeLine(), report);
                 ok &= Expect(Data.WildDef("sleach") != null && Data.Signature.ContainsKey("sleach"), "Sleach should be catchable and have a signature fusion", report);
             }
             Partner single = Array.Find(Data.Partners, x => x.Id == "skitter");
@@ -789,8 +793,9 @@ namespace Swarmfall
             Settings.Parse("effects -1");
             Settings.Parse("width 1600");
             Settings.Parse("fullscreen 1");
+            Settings.Parse("levelups 9");
             Settings.Parse("volume nonsense");
-            ok &= Expect(Settings.Volume == 0.4f && Settings.MusicLevel == 1 && Settings.EffectsLevel == 0 && Settings.Width == 1600 && Settings.Fullscreen, "settings should read and clamp their values", report);
+            ok &= Expect(Settings.Volume == 0.4f && Settings.MusicLevel == 1 && Settings.EffectsLevel == 0 && Settings.Width == 1600 && Settings.Fullscreen && Settings.LevelUps == Settings.LevelUpNames.Length - 1, "settings should read and clamp their values", report);
             string text = Settings.Text();
             Settings.Reset();
             foreach (string line in text.Split('\n')) Settings.Parse(line);
@@ -812,6 +817,7 @@ namespace Swarmfall
             p.AddDrone();
             p.Moves[0].Level = 6;
             p.Moves[0].Mods.Dmg = 1.7f;
+            p.SetTemper(Data.Temper("stolid"));
             p.Moves[0].Mods.Count = 2;
             p.Moves.Add(new Move(Data.GlitchFusion.Id, Data.GlitchFusion) { Level = 2 });
             p.Fused.Add("ember-shot");
@@ -847,6 +853,7 @@ namespace Swarmfall
             ok &= Expect(b.State == GameState.Paused && b.Player.Stage.Id == p.Stage.Id && b.Player.Moves.Count == p.Moves.Count && b.Player.Allies().Count == 1
                 && Math.Abs(b.Player.Stats.Lifesteal - p.Stats.Lifesteal) < 1e-6f && b.Encounters.Items[0].Used && b.Money == 321,
                 "a continued run should come back paused with its build, items, allies, gold and used chests", report);
+            ok &= Expect(b.Player.Temper.Id == "stolid", "a continued run should keep its temperament", report);
 
             // Left after the guardian fell: the next zone.
             string swarm = saved.Replace("phase 0\n", "phase " + (int)Phase.Swarm + "\n");
@@ -954,6 +961,42 @@ namespace Swarmfall
         }
 
         // How far the non-dodging bot gets at each difficulty, for judging balance. Reported, never failed on.
+        // Every line's stats at the maximum level, evolving as soon as it can, Even temperament, no Lab upgrades:
+        // one line per path (branches and forms each get their own). Speed is shown as a multiple of the base.
+        public static int RunLevel100(string path)
+        {
+            Player.RollTemperaments = false;
+            var report = new StringBuilder("Creature,Path,HP,Might,Focus,Armor,Will,Speed\r\n");
+            foreach (Partner partner in Data.Partners)
+            {
+                var paths = new List<Stage[]>();
+                if (partner.Forms != null) foreach (Stage f in partner.Forms) { var l = new List<Stage> { f }; l.AddRange(f.Next); paths.Add(l.ToArray()); }
+                else paths.Add(partner.Evolutions);
+                foreach (Stage[] stages in paths)
+                {
+                    var run = new Run(Profile.InMemory());
+                    run.Start(partner);
+                    Player p = run.Player;
+                    int next = 0;
+                    while (p.Level < Data.StatLevel)
+                    {
+                        p.AddXp(p.XpNext / p.Stats.XpGain + 0.01f);
+                        while (next < stages.Length && p.Level >= (next == 0 && partner.Forms != null ? partner.FormLevel : stages[next].Level))
+                        {
+                            if (next == 0 && partner.Forms != null) p.TakeForm(stages[0]); else p.Evolve();
+                            next++;
+                        }
+                    }
+                    var names = new List<string> { partner.Name };
+                    foreach (Stage st in stages) names.Add(st.Name);
+                    Stats s = p.Stats;
+                    report.Append(partner.Name + "," + string.Join(" > ", names.ToArray()) + "," + Math.Round(s.MaxHp) + "," + Math.Round(s.Might) + "," + Math.Round(s.Focus) + "," + Math.Round(s.Armor) + "," + Math.Round(s.Will) + "," + (s.Speed / Data.BaseSpeed).ToString("0.00") + "\r\n");
+                }
+            }
+            File.WriteAllText(path, report.ToString());
+            return 0;
+        }
+
         public static int RunBalance(string path)
         {
             var report = new StringBuilder();
@@ -1033,10 +1076,12 @@ namespace Swarmfall
             run.Start(Data.Partners[0]);
             Player p = run.Player;
             Stats s = p.Stats;
-            ok &= Expect(M.Abs(s.Might - b.Might * 1.032f) < 0.01f && M.Abs(s.Focus - b.Focus * 1.032f) < 0.01f, "might and focus should be up 3.2%", report);
+            const float single = 1.03f;
+            ok &= Expect(M.Abs(s.Might - b.Might * 1.032f * single) < 0.01f && M.Abs(s.Focus - b.Focus * 1.032f * single) < 0.01f, "might and focus should be up 3.2%, then 3% (Brawn, Insight)", report);
+            ok &= Expect(M.Abs(s.Will - b.Will * 1.03f * single) < 0.01f, "will should be up 3%, then 3% (Resolve)", report);
             ok &= Expect(M.Abs(s.MaxHp - (b.MaxHp + 48)) < 0.01f && M.Abs(p.Hp - s.MaxHp) < 0.01f, "max HP should be up 48, and start full", report);
             ok &= Expect(M.Abs(s.Speed - b.Speed * 1.15f) < 0.01f, "speed should be up 15%", report);
-            ok &= Expect(M.Abs(s.Armor - b.Armor * 1.03f) < 0.01f && M.Abs(s.Regen - (b.Regen + 1)) < 0.01f, "armor and regen should be up", report);
+            ok &= Expect(M.Abs(s.Armor - b.Armor * 1.03f * single) < 0.01f && M.Abs(s.Regen - (b.Regen + 1)) < 0.01f, "armor (with Plating) and regen should be up", report);
             ok &= Expect(s.MoveSlots == 4 && s.VitaminSlots == 5 && s.CardOptions == 4, "slots and options should be up", report);
             ok &= Expect(p.Refreshes == 5 && p.Skips == 5 && p.Banishes == 3, "run tools should be up", report);
             ok &= Expect(s.Revives == 1, "the run should start with a revive", report);
@@ -1099,7 +1144,7 @@ namespace Swarmfall
                 }
             }
             Partner fox = Array.Find(Data.Partners, x => x.Id == "kitseki");
-            ok &= Expect(fox.Starter && fox.Evolutions[0].Level == 10 && fox.Evolutions[1].Level == 22 && fox.Evolutions[1].AddElem == "spirit", "Kitseki evolution levels and final Spirit typing", report);
+            ok &= Expect(fox.Starter && fox.Evolutions[0].Level == 16 && fox.Evolutions[1].Level == 36 && fox.Evolutions[1].AddElem == "spirit", "Kitseki evolution levels and final Spirit typing", report);
             string pathSave = Path.Combine(Path.GetTempPath(), "swarmfall-toyat-" + Guid.NewGuid().ToString("N") + ".txt");
             try {
                 File.WriteAllText(pathSave, "swarmfall-save 1\nroster=\nnotified=\nlast=golem-stage-i\nstarter=golem-stage-i\nend\n");
@@ -1285,7 +1330,7 @@ namespace Swarmfall
             run.Profile.AddToRoster(ramhornP);
             run.Profile.AddToRoster(shumakoP);
             Player p = run.Player;
-            p.Level = 12;
+            p.Level = 18;
             Advance(run, 3);
             ok &= Expect(p.StageIndex == 0 && run.State == GameState.Play, "without an ally to eat, bachibebi should not evolve", report);
             p.AddAlly(Data.WildDef("ramhorn"));
@@ -1295,14 +1340,14 @@ namespace Swarmfall
             run.CloseChoice();
             Advance(run, 3);
             ok &= Expect(p.StageIndex == 0 && p.Allies().Count == 1 && run.State == GameState.Play, "saying not now should keep the ally and not ask again at once", report);
-            p.Level = 13;
+            p.Level = 19;
             Advance(run, 2);
             ok &= Expect(run.State == GameState.Choice, "it should ask again at the next level", report);
             run.Hud.ChooseCard(0);
             Advance(run, 2);
             ok &= Expect(p.Stage.Name == "Rambachious" && p.Elem == "basic" && p.SecondElem == "fire", "eating ramhorn should give Rambachious (Basic/Flame)", report);
             ok &= Expect(p.Allies().Count == 0 && run.Profile.Owns(ramhornP), "the ramhorn ally should be used up, but stay on the roster", report);
-            p.Level = 25;
+            p.Level = 40;
             Advance(run, 3);
             ok &= Expect(p.Stage.Name == "Rambachious", "rambachious should wait for a shuma'ko ally", report);
             p.AddAlly(Data.WildDef("shumako"));
@@ -1316,7 +1361,7 @@ namespace Swarmfall
             other.Start(bebi);
             other.GodMode = true;
             Player q = other.Player;
-            q.Level = 10;
+            q.Level = 16;
             // A beaten elite Shuma'ko counts as food, and a Ramhorn elite is recorded for later.
             int elite = other.Enemies.Spawn("shumako", q.X + 4, q.Z, 1, 1, Flag.Elite);
             Advance(other, 1);
@@ -1329,7 +1374,7 @@ namespace Swarmfall
             var sleachRun = new Run();
             sleachRun.Start(Array.Find(Data.Partners, x => x.Id == "sleach"));
             ok &= Expect(!sleachRun.Player.Eats("ramhorn") && !sleachRun.Player.Eats("shumako") && q.Eats("ramhorn"), "only the bachi creatures should eat", report);
-            q.Level = 22;
+            q.Level = 36;
             q.AddAlly(Data.WildDef("ramhorn"));
             Advance(other, 2);
             if (other.State == GameState.Choice) other.Hud.ChooseCard(0);
@@ -1339,7 +1384,7 @@ namespace Swarmfall
             return ok;
         }
 
-        // Guwug branches at level 10 by whichever of Focus, Might or Armor grew most, then follows that branch.
+        // Guwug branches at level 16 by whichever of Focus, Might or Armor grew most, then follows that branch.
         static bool CheckGuwugBranches(StringBuilder report)
         {
             bool ok = true;
@@ -1354,31 +1399,206 @@ namespace Swarmfall
                 run.GodMode = true;
                 Player p = run.Player;
                 if (cases[c, 0] == "armor") p.AddStat("armor", false, 3); else p.AddStat(cases[c, 0], true, 0.3f);
-                p.Level = 9;
+                p.Level = 15;
                 Advance(run, 2);
-                ok &= Expect(p.StageIndex == 0, "guwug should not branch before level 10", report);
-                p.Level = 10;
+                ok &= Expect(p.StageIndex == 0, "guwug should not branch before level 16", report);
+                p.Level = 16;
                 Advance(run, 2);
                 if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                 ok &= Expect(p.Stage.Name == cases[c, 1] && p.Elem == "basic" && p.SecondElem == "venom", cases[c, 0] + " growing most should give " + cases[c, 1] + " (Basic/Toxic)", report);
-                p.Level = 30;
+                p.Level = 40;
                 Advance(run, 3);
                 if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                 if (cases[c, 2] == null) ok &= Expect(p.Stage.Name == cases[c, 1] && p.StageIndex == 1, cases[c, 1] + " should have no later stage yet", report);
                 else ok &= Expect(p.Stage.Name == cases[c, 2] && p.Elem == cases[c, 3] && p.SecondElem == "venom", cases[c, 1] + " should carry on into " + cases[c, 2], report);
             }
-            // Equal growth (none at all, or one pick each of Might and Armor) is settled at random.
+            // Equal stats (the even base, or the same amount added to Might and Armor) are settled at random.
             var tie = new Run();
             tie.Start(guwug);
             var none = new HashSet<string>();
             for (int k = 0; k < 90; k++) none.Add(tie.Player.PickForm().Name);
             ok &= Expect(none.Count == 3, "with no growth any branch should come up", report);
-            tie.Player.AddStat("might", true, 0.012f);
-            tie.Player.AddStat("armor", true, 0.008f);
+            tie.Player.AddStat("might", false, 2);
+            tie.Player.AddStat("armor", false, 2);
             var two = new HashSet<string>();
             for (int k = 0; k < 90; k++) two.Add(tie.Player.PickForm().Name);
-            ok &= Expect(two.Count == 2 && two.Contains("Gushe") && two.Contains("Xigu"), "+1.2% might and +0.8% armor should tie", report);
+            ok &= Expect(two.Count == 2 && two.Contains("Gushe") && two.Contains("Xigu"), "+2 might and +2 armor should tie", report);
             report.AppendLine("--- Guwug branches: by stat growth, ties random, each line continues " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
+        // Personalized creatures (user, 2026-12-11): each line's favourite moves are real, learnable by some stage of
+        // the line, and offered more often than the rest.
+        static bool CheckPreferred(StringBuilder report)
+        {
+            bool ok = true;
+            foreach (var kv in Data.Preferred)
+            {
+                Partner partner = Array.Find(Data.Partners, x => x.Id == kv.Key);
+                ok &= Expect(partner != null, "favourites for " + kv.Key + " should belong to a creature", report);
+                if (partner == null) continue;
+                var types = new HashSet<string> { partner.Elem };
+                if (partner.Elem2 != null) types.Add(partner.Elem2);
+                foreach (Stage st in partner.AllStages()) { if (st.Elem != null) types.Add(st.Elem); if (st.AddElem != null) types.Add(st.AddElem); }
+                foreach (string id in kv.Value)
+                {
+                    MoveDef d = Array.Find(Data.MoveList, m => m.Id == id);
+                    ok &= Expect(d != null && d.Signature == null && !d.QuilvenLineOnly && types.Contains(d.Elem), partner.Name + "'s favourite " + id + " should be a move one of its types can learn", report);
+                }
+            }
+            Partner chichar = Array.Find(Data.Partners, x => x.Id == "chichar");
+            var run = new Run();
+            run.Start(chichar);
+            int favourite = 0, other = 0;
+            for (int k = 0; k < 3000; k++)
+            {
+                foreach (Card c in Upgrades.RollLevelCards(run.Player))
+                {
+                    if (c.Key == "new:chain-lightning") { favourite++; ok &= Expect(c.Tag.Contains("Favourite"), "a favourite move's card should say so", report); }
+                    if (c.Key == "new:zip-jab") { other++; ok &= Expect(!c.Tag.Contains("Favourite"), "other moves' cards should not say Favourite", report); }
+                }
+                if (!ok) break;
+            }
+            ok &= Expect(other > 50 && favourite > other * 1.8f, "Chain Lightning (favourite) should be offered well over Zip Jab: " + favourite + " vs " + other, report);
+            report.AppendLine("--- Personalized creatures: favourite moves " + (ok ? "ok" : "FAILED"));
+            return ok;
+        }
+
+        // Growth per level along each line's lean, and the run's temperament (user, 2026-12-11).
+        static bool CheckGrowth(StringBuilder report)
+        {
+            bool ok = true;
+            var stageIds = new HashSet<string>();
+            foreach (Partner partner in Data.Partners) foreach (Stage st in partner.AllStages()) stageIds.Add(st.Id);
+            foreach (string id in Data.Leans.Keys) ok &= Expect(stageIds.Contains(id), "the lean for " + id + " should belong to a real stage", report);
+            ok &= Expect(Data.Temperaments.Length == 13 && Data.Temper("brash").Up == "might" && Data.Temper("brash").Down == "focus", "there should be 13 temperaments, Brash raising Might and lowering Focus", report);
+
+            Partner chichar = Array.Find(Data.Partners, x => x.Id == "chichar");
+            var run = new Run();
+            run.Start(chichar);
+            Player p = run.Player;
+            ok &= Expect(p.Temper.Id == "even" && M.Abs(p.Stats.Might - chichar.Might) < 0.01f, "a self-test run should start Even, at base stats", report);
+            p.SetTemper(Data.Temper("brash"));
+            ok &= Expect(M.Abs(p.Stats.Might - chichar.Might * 1.1f) < 0.01f && M.Abs(p.Stats.Focus - chichar.Focus * 0.9f) < 0.01f && M.Abs(p.Stats.Armor - chichar.Armor) < 0.01f, "Brash should give +10% Might and -10% Focus", report);
+            p.SetTemper(Data.Temper("intense"));
+            ok &= Expect(M.Abs(p.Stats.Might - chichar.Might) < 0.01f && M.Abs(p.Stats.Focus - chichar.Focus * 1.1f) < 0.01f && M.Abs(p.Stats.Will - chichar.Will * 0.9f) < 0.01f, "changing to Intense should undo Brash", report);
+            float focus = p.Stats.Focus, might = p.Stats.Might, armor = p.Stats.Armor, will = p.Stats.Will, hp = p.Stats.MaxHp;
+            p.AddXp(p.XpNext / p.Stats.XpGain + 0.01f);
+            ok &= Expect(p.Level == 2, "one level should be gained", report);
+            ok &= Expect(M.Abs(p.Stats.Focus - (focus + chichar.Focus * 0.0066f)) < 0.01f && M.Abs(p.Stats.Might - (might + chichar.Might * 0.0018f)) < 0.01f && M.Abs(p.Stats.Armor - armor) < 0.01f
+                && M.Abs(p.Stats.Will - (will - chichar.Will * 0.003f)) < 0.01f && M.Abs(p.Stats.MaxHp - (hp + chichar.MaxHp * 0.004f)) < 0.01f,
+                "Chichar (Speed and Focus, then Might) should gain 0.36% of base Focus +0.3% Intense, 0.18% Might, Will -0.3% Intense, 0.4% HP, no Armor", report);
+
+            // Each stage grows its own way (user, 2026-12-11): Chichar Speed and Focus then Might, Bijiban evenly, Chamzahar Might and Speed then Focus.
+            var staged = new Run();
+            staged.Start(chichar);
+            Player c = staged.Player;
+            float sp = c.Stats.Speed;
+            c.AddXp(c.XpNext / c.Stats.XpGain + 0.01f);
+            ok &= Expect(M.Abs(c.Stats.Speed - (sp + Data.BaseSpeed * 0.0036f)) < 0.001f, "Chichar should gain 0.36% of base speed a level", report);
+            c.Evolve();
+            float[] before = { c.Stats.Might, c.Stats.Focus, c.Stats.Armor, c.Stats.Will, c.Stats.Speed };
+            c.AddXp(c.XpNext / c.Stats.XpGain + 0.01f);
+            ok &= Expect(c.Stage.Id == "bijiban" && M.Abs(c.Stats.Might - before[0] - chichar.Might * 0.00225f) < 0.001f && M.Abs(c.Stats.Focus - before[1] - chichar.Focus * 0.00225f) < 0.001f
+                && M.Abs(c.Stats.Armor - before[2] - chichar.Armor * 0.00225f) < 0.001f && M.Abs(c.Stats.Will - before[3] - chichar.Will * 0.00225f) < 0.001f && M.Abs(c.Stats.Speed - before[4]) < 0.001f,
+                "Bijiban should grow Might, Focus, Armor and Will evenly and Speed not at all", report);
+            c.Evolve();
+            before = new[] { c.Stats.Might, c.Stats.Focus, c.Stats.Armor, c.Stats.Will, c.Stats.Speed };
+            c.AddXp(c.XpNext / c.Stats.XpGain + 0.01f);
+            ok &= Expect(c.Stage.Id == "chamzahar" && M.Abs(c.Stats.Might - before[0] - chichar.Might * 0.0036f) < 0.001f && M.Abs(c.Stats.Focus - before[1] - chichar.Focus * 0.0018f) < 0.001f
+                && M.Abs(c.Stats.Armor - before[2]) < 0.001f && M.Abs(c.Stats.Will - before[3]) < 0.001f && M.Abs(c.Stats.Speed - before[4] - Data.BaseSpeed * 0.0036f) < 0.001f,
+                "Chamzahar should grow 40% of its budget each in Might and Speed and 20% in Focus", report);
+            // Single-stage creatures, Sleach and Quilven grow evenly to their level-100 values (user, 2026-12-14).
+            foreach (Partner one in Data.Partners)
+            {
+                if (Data.Changes(one) == 0) ok &= Expect(Data.Level100.ContainsKey(one.Id), one.Name + " never evolves, so it should have level-100 values", report);
+                float[] goal;
+                if (!Data.Level100.TryGetValue(one.Id, out goal)) continue;
+                var lr = new Run();
+                lr.Start(one);
+                Player lp = lr.Player;
+                float startFocus = lp.Stats.Focus;
+                lp.AddXp(lp.XpNext / lp.Stats.XpGain + 0.01f);
+                ok &= Expect(M.Abs(lp.Stats.Focus - startFocus - (goal[2] - one.Focus) / (Data.StatLevel - 1)) < 0.01f, one.Name + " should gain a 99th of its Focus gap a level", report);
+                while (lp.Level < Data.StatLevel) lp.AddXp(lp.XpNext / lp.Stats.XpGain + 0.01f);
+                ok &= Expect(M.Abs(lp.Stats.MaxHp - goal[0]) < 0.05f && M.Abs(lp.Stats.Might - goal[1]) < 0.05f && M.Abs(lp.Stats.Focus - goal[2]) < 0.05f && M.Abs(lp.Stats.Armor - goal[3]) < 0.05f && M.Abs(lp.Stats.Will - goal[4]) < 0.05f,
+                    one.Name + " should reach its level-100 values at 100", report);
+            }
+            foreach (string[] path in new[] { new[] { "sleach", "" }, new[] { "slime-basic", "slime-flame" }, new[] { "slime-basic", "slime-iron" } })
+            {
+                Partner line = Array.Find(Data.Partners, x => x.Id == path[0]);
+                var lr = new Run();
+                lr.Start(line);
+                Player lp = lr.Player;
+                Stage last = null;
+                while (lp.Level < Data.StatLevel)
+                {
+                    lp.AddXp(lp.XpNext / lp.Stats.XpGain + 0.01f);
+                    if (line.Forms != null && lp.StageIndex == 0 && lp.Level >= line.FormLevel) lp.TakeForm(Array.Find(line.Forms, f => f.Id == path[1]));
+                    else if (line.Forms == null && lp.StageIndex + 1 < lp.Stages.Length && lp.Level >= lp.Stages[lp.StageIndex + 1].Level) lp.Evolve();
+                }
+                last = lp.Stage;
+                float[] goal = Data.Level100[last.Id];
+                float[] got = { lp.Stats.MaxHp, lp.Stats.Might, lp.Stats.Focus, lp.Stats.Armor, lp.Stats.Will };
+                bool close = true;
+                for (int i = 0; i < 5; i++) close &= M.Abs(got[i] - goal[i]) < (line.Forms != null ? 3 : 0.5f);
+                ok &= Expect(close, last.Name + " should end near its level-100 values: " + string.Join("/", Array.ConvertAll(got, x => x.ToString("0.0"))), report);
+            }
+            // The level-up setting (user, 2026-12-14): auto-pick or gold, past level 100 or always.
+            int[][] modes = { new[] { 2, 100 }, new[] { 1, 100 }, new[] { 1, 50 }, new[] { 4, 50 } };
+            foreach (int[] mode in modes)
+            {
+                Settings.LevelUps = mode[0];
+                // Skitter never evolves, so no evolution choice gets in the way.
+                var ur = new Run();
+                ur.Start(Array.Find(Data.Partners, x => x.Id == "skitter"));
+                ur.GodMode = true;
+                Player up = ur.Player;
+                up.Level = mode[1];
+                int money = ur.Money, moves = up.Moves.Count, moveLevels = 0;
+                float stats = up.Stats.Might + up.Stats.Focus + up.Stats.Armor + up.Stats.Will + up.Stats.MaxHp + up.Stats.Haste + up.Stats.Speed + up.Stats.Area;
+                foreach (Move m in up.Moves) moveLevels += m.Level;
+                up.AddXp(up.XpNext / up.Stats.XpGain + 0.01f);
+                Advance(ur, 3);
+                int after = 0;
+                foreach (Move m in up.Moves) after += m.Level;
+                bool asked = ur.State == GameState.Choice;
+                float statsAfter = up.Stats.Might + up.Stats.Focus + up.Stats.Armor + up.Stats.Will + up.Stats.MaxHp + up.Stats.Haste + up.Stats.Speed + up.Stats.Area;
+                if (mode[0] == 1 && mode[1] == 50) ok &= Expect(asked && ur.Hud.Opts != null && ur.Hud.Opts.Title == "Level 51", "auto-pick past 100 should still ask at level 51", report);
+                else if (mode[0] == 1) ok &= Expect(!asked && (up.Moves.Count > moves || after > moveLevels || statsAfter != stats), "auto-pick should take a card past level 100 without asking", report);
+                else ok &= Expect(!asked && ur.Money >= money + 20 && up.Moves.Count == moves && after == moveLevels, "the gold setting should give gold instead of a pick (mode " + mode[0] + ")", report);
+            }
+            Settings.LevelUps = 0;
+            string text = Data.GrowthText(chichar);
+            ok &= Expect(text.StartsWith("Grows Speed and Focus most, then Might; as Bijiban evenly; as Chamzahar Might and Speed most, then Focus"), "menus should list each stage's growth: " + text, report);
+            p.Level = Data.StatLevel;
+            focus = p.Stats.Focus;
+            int pending = run.PendingLevels;
+            p.AddXp(p.XpNext / p.Stats.XpGain + 0.01f);
+            ok &= Expect(p.Level == Data.StatLevel + 1 && M.Abs(p.Stats.Focus - focus) < 0.01f && run.PendingLevels == pending + 1, "past level " + Data.StatLevel + " a run should keep levelling and getting picks, but its stats shouldn't grow", report);
+
+            Partner skitter = Array.Find(Data.Partners, x => x.Id == "skitter");
+            string[] lean = Data.LeanOf(skitter);
+            ok &= Expect(lean.Length == 2 && lean[0] == "might" && lean[1] == "armor", "a line with no lean entry should lean on its two best base stats", report);
+
+            // Guwug: its actual stats decide. Even levels leave it open, the temperament counts, more Might outweighs it.
+            Partner guwug = Array.Find(Data.Partners, x => x.Id == "guwug");
+            var g = new Run();
+            g.Start(guwug);
+            Player q = g.Player;
+            for (int k = 0; k < 9; k++) q.AddXp(q.XpNext / q.Stats.XpGain + 0.01f);
+            var even = new HashSet<string>();
+            for (int k = 0; k < 90; k++) even.Add(q.PickForm().Name);
+            ok &= Expect(even.Count == 3, "an Even Guwug's levels alone should leave every branch open", report);
+            q.SetTemper(Data.Temper("studious"));
+            var studious = new HashSet<string>();
+            for (int k = 0; k < 30; k++) studious.Add(q.PickForm().Name);
+            ok &= Expect(studious.Count == 1 && studious.Contains("Wuguun"), "a Studious Guwug (+Focus, -Might) should become Wuguun", report);
+            q.AddStat("might", true, 0.25f);
+            var picks = new HashSet<string>();
+            for (int k = 0; k < 30; k++) picks.Add(q.PickForm().Name);
+            ok &= Expect(picks.Count == 1 && picks.Contains("Gushe"), "+25% Might should outweigh a Studious temperament", report);
+            report.AppendLine("--- Growth per level and temperament " + (ok ? "ok" : "FAILED"));
             return ok;
         }
 
@@ -1565,7 +1785,7 @@ namespace Swarmfall
         static bool CheckMusic(StringBuilder report)
         {
             bool ok = true;
-            string[,] want = { { "Ashen Hollow", "the-crystal-caves.wav" }, { "Moss Vault", "jungle-on-da-remix.wav" }, { "Drowned Steps", "drowned-steps.wav" }, { "Cinder Gate", "badlands-trompin.wav" } };
+            string[,] want = { { "Crystal Caves", "the-crystal-caves.wav" }, { "Moss Vault", "jungle-on-da-remix.wav" }, { "Drowned Steps", "drowned-steps.wav" }, { "Cinder Gate", "badlands-trompin.wav" } };
             for (int k = 0; k < want.GetLength(0); k++)
             {
                 Biome b = Array.Find(Data.Biomes, x => x.Name == want[k, 0]);

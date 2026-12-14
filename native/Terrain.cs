@@ -15,6 +15,15 @@ namespace Swarmfall
         public bool Glow;
     }
 
+    class GroundPatch
+    {
+        public float X, Z, Radius;
+        public float Edge(float angle) { return Radius*(1+0.07f*M.Sin(angle*3)+0.04f*M.Sin(angle*5+1.3f)); }
+        public bool Contains(float x,float z) { float dx=x-X,dz=z-Z;return M.Hypot(dx,dz)<Edge((float)Math.Atan2(dz,dx)); }
+    }
+
+    sealed class Quicksand : GroundPatch { }
+
     // A walled bowl: heightfield ground plus round pillars (tall) and plinths (jumpable).
     // Holds only the data, so the simulation can run without a window. Renderer.cs turns it into geometry.
     sealed class Terrain
@@ -28,6 +37,24 @@ namespace Swarmfall
         public readonly float[] Shades = new float[GridSize * GridSize];
         public readonly List<Collider> Colliders = new List<Collider>();
         public readonly List<Prop> Props = new List<Prop>();
+        public readonly List<Quicksand> Sand = new List<Quicksand>();
+        public bool IsMoss { get { return Biome.Name == "Moss Vault"; } }
+        public bool IsCrystal { get { return Biome.Name == "Crystal Caves"; } }
+        public float PlayableRadius { get { return IsCrystal ? 96 : ArenaRadius; } }
+        public readonly List<GroundPatch> Ice = new List<GroundPatch>();
+        public bool OnIce(float x,float z)
+        {
+            foreach(GroundPatch p in Ice) if(p.Contains(x,z)) return true;
+            return false;
+        }
+
+        // The same radius is used by the ground mesh and movement test. No persistent status.
+        public float GroundSpeed(float x, float z)
+        {
+            foreach (Quicksand q in Sand)
+                if (q.Contains(x,z)) return 0.48f;
+            return 1;
+        }
         public readonly Biome Biome;
 
         public Terrain(uint seed, Biome biome)
@@ -46,14 +73,97 @@ namespace Swarmfall
                     float raw = (noise.Fbm(wx * 0.019f + 11, wz * 0.019f + 7, 3) - 0.42f) * 30;
                     float band = (float)Math.Floor(raw / 3.2f);
                     float terraced = (band + M.Smoothstep(0.3f, 0.7f, raw / 3.2f - band)) * 3.2f;
-                    float hills = terraced * M.Smoothstep(12, 38, r);
+                    float hills = terraced * M.Smoothstep(12, 38, r) * (IsCrystal ? 0.4f : 1);
                     float rim = M.Smoothstep(ArenaRadius - 2, ArenaRadius + 8, r) * 16;
                     Heights[z * GridSize + x] = hills + rim;
                     Shades[z * GridSize + x] = 0.72f + noise.Fbm(wx * 0.09f, wz * 0.09f, 2) * 0.6f;
                 }
             }
+            if(IsCrystal) FrozenWater();
             ScatterColliders(rng);
             ScatterProps(rng);
+            if(IsCrystal) CrystalMine();
+            if (IsMoss)
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    float a = i * M.Tau / 12 + 0.18f;
+                    float d = 24 + (i % 3) * 24;
+                    float x = M.Cos(a)*d, z = M.Sin(a)*d, radius = 3.8f + (i%3)*0.7f;
+                    bool blocked = false;
+                    foreach (Collider c in Colliders) if (M.Hypot(c.X-x,c.Z-z)<c.R+radius+2) blocked=true;
+                    if (!blocked) Sand.Add(new Quicksand { X=x, Z=z, Radius=radius });
+                }
+                // One clear, predictable trap near the starting clearing, away from the spawn.
+                Sand.Add(new Quicksand { X=9, Z=-10, Radius=3.6f });
+                for (int i=Colliders.Count-1;i>=0;i--)
+                    if (M.Hypot(Colliders[i].X-9,Colliders[i].Z+10)<Colliders[i].R+6) Colliders.RemoveAt(i);
+                // Three broken courtyard walls: spaced blocks leave multiple routes through each ruin.
+                for(int ruin=0;ruin<3;ruin++)
+                {
+                    float cx=ruin==0?0:ruin==1?-48:48,cz=ruin==0?-30:28;
+                    Colliders.RemoveAll(c => M.Hypot(c.X-cx,c.Z-cz)<22);
+                    for(int j=-4;j<=4;j++)
+                    {
+                        if(j==0) continue;
+                        float x=cx+j*4,z=cz;
+                        float h=Math.Abs(j)==1?8.5f:2.0f+(j*j%3)*0.7f;
+                        float y=HeightAt(x,z);
+                        Colliders.Add(new Collider { X=x,Z=z,R=2.6f,Base=y,Top=y+h,Tall=false });
+                    }
+                }
+                // Keep all hazards out of ruin solids (also makes resumed seeded maps deterministic).
+                Sand.RemoveAll(q => Colliders.Exists(c => M.Hypot(c.X-q.X,c.Z-q.Z)<c.R+q.Radius+0.5f));
+                // A denser forest belt leaves the center open while enclosing the arena in canopy.
+                for(int i=0;i<36;i++)
+                {
+                    float a=i*M.Tau/36,x=M.Cos(a)*99,z=M.Sin(a)*99,y=HeightAt(x,z);
+                    if(!Colliders.Exists(c=>M.Hypot(c.X-x,c.Z-z)<c.R+5))
+                        Colliders.Add(new Collider { X=x,Z=z,R=3,Base=y,Top=y+19,Tall=true });
+                }
+                for(int i=0;i<1100;i++)
+                {
+                    float a=rng.Next()*M.Tau,d=18+M.Sqrt(rng.Next())*86;
+                    float x=M.Cos(a)*d,z=M.Sin(a)*d;
+                    if(Math.Abs(x)<5 || Math.Abs(z+30)<4 || Colliders.Exists(c=>M.Hypot(c.X-x,c.Z-z)<c.R+1)) continue;
+                    Props.Add(new Prop { X=x,Z=z,Y=HeightAt(x,z),S=0.25f+rng.Next()*0.4f });
+                }
+                foreach (Prop p in Props) p.Glow=false;
+            }
+        }
+
+        void FrozenWater()
+        {
+            Ice.Add(new GroundPatch { X=10,Z=-11,Radius=6 });
+            for(int i=0;i<9;i++)
+            {
+                float a=i*M.Tau/9+0.4f,d=36+(i%3)*19;
+                Ice.Add(new GroundPatch { X=M.Cos(a)*d,Z=M.Sin(a)*d,Radius=5.5f+(i%3) });
+            }
+            foreach(GroundPatch p in Ice)
+            {
+                float level=HeightAt(p.X,p.Z)-0.12f;
+                for(int z=0;z<GridSize;z++) for(int x=0;x<GridSize;x++)
+                {
+                    float wx=x*Step-Half,wz=z*Step-Half;
+                    float distance=M.Hypot(wx-p.X,wz-p.Z);
+                    float mix=1-M.Smoothstep(p.Radius*0.85f,p.Radius*1.35f,distance);
+                    int at=z*GridSize+x;Heights[at]=M.Lerp(Heights[at],level,mix);
+                }
+            }
+        }
+
+        void CrystalMine()
+        {
+            // Frozen pools and the three timber-framed passageways stay clear of solid pillars.
+            Colliders.RemoveAll(c => Ice.Exists(p=>M.Hypot(c.X-p.X,c.Z-p.Z)<c.R+p.Radius*1.12f+1)
+                || (Math.Abs(c.X)<9 && c.Z < -20 && c.Z > -74));
+            foreach(Prop p in Props) p.Glow=false;
+            for(int i=0;i<64;i++)
+            {
+                float a=i*M.Tau/64,x=M.Cos(a)*104,z=M.Sin(a)*104,y=HeightAt(x,z);
+                Colliders.Add(new Collider { X=x,Z=z,R=5.8f,Base=y,Top=y+25,Tall=true });
+            }
         }
 
         void ScatterColliders(SeededRandom rng)
@@ -125,14 +235,14 @@ namespace Swarmfall
                 Collider o = Colliders[k];
                 float dx = x - o.X;
                 float dz = z - o.Z;
-                if (!o.Tall && o.Top > top && dx * dx + dz * dz < (o.R + 0.5f) * (o.R + 0.5f)) top = o.Top;
+                if (!o.Tall && o.Top > top && dx * dx + dz * dz < (o.R + 1f) * (o.R + 1f)) top = o.Top; // 1 m: half a creature's width
             }
             return top;
         }
 
         public bool InBounds(float x, float z, float margin)
         {
-            float r = ArenaRadius - margin;
+            float r = PlayableRadius - margin;
             return x * x + z * z < r * r;
         }
 
@@ -156,10 +266,11 @@ namespace Swarmfall
                 }
             }
             float r = M.Hypot(x, z);
-            if (r > ArenaRadius)
+            float boundary = IsCrystal ? PlayableRadius-radius : ArenaRadius;
+            if (r > boundary)
             {
-                x *= ArenaRadius / r;
-                z *= ArenaRadius / r;
+                x *= boundary / r;
+                z *= boundary / r;
             }
         }
 

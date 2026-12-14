@@ -16,6 +16,10 @@ namespace Swarmfall
         // Desktop window size in pixels; 0 keeps the game's default. Fullscreen covers the whole screen instead.
         public static int Width, Height;
         public static bool Fullscreen;
+        // What a level-up does (user, 2026-12-14): 0 asks, 1 auto-picks past level 100, 2 takes gold past level 100,
+        // 3 always auto-picks, 4 always takes gold. Useful once runs overlevel and picks pile up.
+        public static int LevelUps;
+        public static readonly string[] LevelUpNames = { "Choose", "Auto-pick past 100", "Gold past 100", "Always auto-pick", "Always gold" };
 
         public static float MusicGain { get { return Volume * MusicLevel; } }
         public static float EffectsGain { get { return Volume * EffectsLevel; } }
@@ -25,6 +29,7 @@ namespace Swarmfall
             Volume = MusicLevel = EffectsLevel = 1;
             Width = Height = 0;
             Fullscreen = false;
+            LevelUps = 0;
         }
 
         public static void Load(string path)
@@ -54,6 +59,7 @@ namespace Swarmfall
                 case "width": Width = Math.Max(0, (int)v); break;
                 case "height": Height = Math.Max(0, (int)v); break;
                 case "fullscreen": Fullscreen = v != 0; break;
+                case "levelups": LevelUps = Math.Max(0, Math.Min(LevelUpNames.Length - 1, (int)v)); break;
             }
         }
 
@@ -67,6 +73,7 @@ namespace Swarmfall
             s.AppendLine("width " + Width.ToString(c));
             s.AppendLine("height " + Height.ToString(c));
             s.AppendLine("fullscreen " + (Fullscreen ? 1 : 0));
+            s.AppendLine("levelups " + LevelUps.ToString(c));
             return s.ToString();
         }
 

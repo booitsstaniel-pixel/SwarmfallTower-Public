@@ -215,6 +215,8 @@ namespace Swarmfall
                 if (test >= 0) return SelfTest.Run_(args[test + 1]);
                 int balance = Array.IndexOf(args, "--balance");
                 if (balance >= 0) return SelfTest.RunBalance(args[balance + 1]);
+                int level100 = Array.IndexOf(args, "--level100");
+                if (level100 >= 0) return SelfTest.RunLevel100(args[level100 + 1]);
                 int sheet = Array.IndexOf(args, "--diagnostic-sheet");
                 if (sheet >= 0)
                 {
@@ -269,7 +271,7 @@ namespace Swarmfall
                 window.Show();
                 window.InitGl();
                 // Test scripts get a throwaway profile, so they can never change the player's real save.
-                bool scripted = Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
+                bool scripted = Arg(args, "--crystal-shots") != null || Arg(args, "--moss-shots") != null || Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
                 if (!scripted) Music.Shared.Start();
                 string savePath = Arg(args, "--save") ?? Profile.DefaultPath();
                 Profile profile = scripted ? Profile.InMemory() : Profile.Load(savePath);
@@ -311,13 +313,17 @@ namespace Swarmfall
             window.Target = run.Input;
             string shots = Arg(args, "--shots"), turnaround = Arg(args, "--turnaround"), evolution = Arg(args, "--evolution-shots");
             string modeShots = Arg(args, "--mode-shots"), starterShots = Arg(args, "--starter-shots");
-            IFrameScript script = starterShots != null ? new StarterShotScript(run, starterShots)
+            IFrameScript script = Arg(args,"--crystal-shots") != null ? (IFrameScript)new CrystalReviewScript(run,Arg(args,"--crystal-shots"))
+                : Arg(args,"--moss-shots") != null ? (IFrameScript)new MossReviewScript(run,Arg(args,"--moss-shots"))
+                : starterShots != null ? new StarterShotScript(run, starterShots)
                 : modeShots != null ? (IFrameScript)new ModeShotScript(run, modeShots)
                 : shots != null ? (IFrameScript)new ShotScript(run, shots, PartnerArg(args))
                 : evolution != null ? (IFrameScript)new EvolutionShotScript(run, evolution, PartnerArg(args))
                 : turnaround != null ? (IFrameScript)new TurnaroundScript(run, turnaround, PartnerArg(args), int.Parse(Arg(args, "--stage") ?? "0"))
                 : null;
             if (script == null) run.Audio.Start();
+            if(script==null && Array.IndexOf(args,"--moss-vault")>=0) run.StartInBiome(PartnerArg(args),1);
+            if(script==null && Array.IndexOf(args,"--crystal-caves")>=0) run.StartInBiome(PartnerArg(args),0);
 
 
             var clock = Stopwatch.StartNew();

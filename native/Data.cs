@@ -63,6 +63,13 @@ namespace Swarmfall
         public int GoldCost;
     }
 
+    sealed class Temperament
+    {
+        public readonly string Id, Name, Up, Down;
+        public Temperament(string id, string name, string up, string down) { Id = id; Name = name; Up = up; Down = down; }
+        public string Effect { get { return Up == null ? "no stat changes" : "+10% " + Data.StatName(Up) + ", -10% " + Data.StatName(Down); } }
+    }
+
     sealed class AllyBonus
     {
         public StatChange Stat;
@@ -318,42 +325,42 @@ namespace Swarmfall
         {
             // Names, types and sprites approved by the user; drawn sheets from Codex. Stats, move, challenge and
             // signature fusion were proposed by Claude and approved by the user on 2026-11-05.
-            new Partner { Id = "chichar", Name = "Chichar", ChallengeCounter = "kills", ChallengeTarget = 300, ChallengeText = "Get 300 knockouts in total.", Role = "Trickster", Blurb = "A tiny fan-eared marmoset that grows into a lean, fanged loris.", Elem = "volt", Move = "skyfall", MaxHp = 95, Might = 55, Focus = 65, Armor = 46, Will = 50,
+            new Partner { Id = "chichar", Name = "Chichar", ChallengeCounter = "kills", ChallengeTarget = 300, ChallengeText = "Get 300 knockouts in total.", Role = "Trickster", Blurb = "A tiny fan-eared marmoset that grows into a lean, fanged loris.", Elem = "volt", Move = "skyfall", MaxHp = 95, Might = 48, Focus = 76, Armor = 42, Will = 50,
                 Art = new Art { BodyX = 4, BodyY = 4, Head = 5, Ears = "round", Tail = true, Main = 0xe2c27a, Accent = 0x7a4ab0, Belly = 0xf0dcae },
                 Evolutions = new[]
                 {
-                    new Stage { Id = "bijiban", Name = "Bijiban", Level = 10, Scale = 1.2f, Gain = "+25 max HP, +5 armor, +5 will, +6 focus and +5% attack speed", Stats = new[] { S("maxHp", 25), S("armor", 5), S("will", 5), S("focus", 6), X("haste", 0.05f) },
+                    new Stage { Id = "bijiban", Name = "Bijiban", Level = 16, Scale = 1.2f, Gain = "+25 max HP, +5 armor, +5 will, +6 focus and +5% attack speed", Stats = new[] { S("maxHp", 25), S("armor", 5), S("will", 5), S("focus", 6), X("haste", 0.05f) },
                         Art = new Art { BodyX = 5, BodyY = 6, Head = 5, Ears = "round", Tail = true, Main = 0xd8b46a, Accent = 0x7a4ab0, Belly = 0xecd4a0 } },
-                    new Stage { Id = "chamzahar", Name = "Chamzahar", Level = 22, Scale = 1.5f, AddElem = "venom", Gain = "Gains Toxic type, +50 max HP, +10 armor, +10 will, +6 focus and +9 might", Stats = new[] { S("maxHp", 50), S("armor", 10), S("will", 10), S("focus", 6), S("might", 9) },
+                    new Stage { Id = "chamzahar", Name = "Chamzahar", Level = 36, Scale = 1.5f, AddElem = "venom", Gain = "Gains Toxic type, +50 max HP, +10 armor, +10 will, +6 focus and +9 might", Stats = new[] { S("maxHp", 50), S("armor", 10), S("will", 10), S("focus", 6), S("might", 9) },
                         Art = new Art { BodyX = 6, BodyY = 8, Head = 6, Ears = "round", Tail = true, Main = 0xc8a060, Accent = 0x6a3aa0, Belly = 0xe0c890, Angry = true } },
                 } },
-            new Partner { Id = "fugiri", Name = "Fugiri", ChallengeCounter = "guardians", ChallengeTarget = 2, ChallengeText = "Beat 2 guardians.", Role = "Drifter", Blurb = "Timid little puffer fish that hardens into a spiked metal sphere.", Elem = "water", Move = "droplet", MaxHp = 100, Might = 54, Focus = 60, Armor = 51, Will = 51,
+            new Partner { Id = "fugiri", Name = "Fugiri", ChallengeCounter = "guardians", ChallengeTarget = 2, ChallengeText = "Beat 2 guardians.", Role = "Drifter", Blurb = "Timid little puffer fish that hardens into a spiked metal sphere.", Elem = "water", Move = "droplet", MaxHp = 100, Might = 44, Focus = 58, Armor = 64, Will = 50,
                 Art = new Art { BodyX = 8, BodyY = 7, Head = 6, Legs = 0, Tail = true, Main = 0x2c2c6e, Accent = 0xf0c040, Belly = 0xf0e8c8 },
                 Evolutions = new[]
                 {
-                    new Stage { Id = "yugiri", Name = "Yugiri", Level = 10, Scale = 1.25f, Gain = "+30 max HP, +15 armor, +10 will and +3 focus", Stats = new[] { S("maxHp", 30), S("armor", 15), S("will", 10), S("focus", 3) },
+                    new Stage { Id = "yugiri", Name = "Yugiri", Level = 16, Scale = 1.25f, Gain = "+30 max HP, +15 armor, +10 will and +3 focus", Stats = new[] { S("maxHp", 30), S("armor", 15), S("will", 10), S("focus", 3) },
                         Art = new Art { BodyX = 10, BodyY = 8, Head = 7, Ears = "horn", Legs = 0, Tail = true, Main = 0x3a3a44, Accent = 0xe8d9b0, Belly = 0xf0c040 } },
-                    new Stage { Id = "yuninjo", Name = "Yuninjo", Level = 22, Scale = 1.6f, AddElem = "iron", Gain = "Gains Iron type, +60 max HP, +30 armor, +20 will, +6 focus and +6 might, but -10% speed", Stats = new[] { S("maxHp", 60), S("armor", 30), S("will", 20), S("focus", 6), S("might", 6), X("speed", -0.1f) },
+                    new Stage { Id = "yuninjo", Name = "Yuninjo", Level = 36, Scale = 1.6f, AddElem = "iron", Gain = "Gains Iron type, +60 max HP, +30 armor, +20 will, +6 focus and +6 might, but -10% speed", Stats = new[] { S("maxHp", 60), S("armor", 30), S("will", 20), S("focus", 6), S("might", 6), X("speed", -0.1f) },
                         Art = new Art { BodyX = 12, BodyY = 10, Head = 7, Ears = "horn", Legs = 0, Main = 0x2a1a3a, Accent = 0x5a3a70, Belly = 0x2a1a3a, Angry = true } },
                 } },
-            new Partner { Id = "kitseki", Name = "Kitseki", ChallengeCounter = "evolutions", ChallengeTarget = 3, ChallengeText = "Evolve 3 times.", Role = "Sealed spirit", Blurb = "A three-tailed stone fox that imprisons a spectral flame. As its stone prison cracks, the sealed spirit emerges.", Elem = "stone", Move = "pebble-shot", MaxHp = 110, Might = 58, Focus = 60, Armor = 54, Will = 52,
+            new Partner { Id = "kitseki", Name = "Kitseki", ChallengeCounter = "evolutions", ChallengeTarget = 3, ChallengeText = "Evolve 3 times.", Role = "Sealed spirit", Blurb = "A three-tailed stone fox that imprisons a spectral flame. As its stone prison cracks, the sealed spirit emerges.", Elem = "stone", Move = "pebble-shot", MaxHp = 110, Might = 56, Focus = 66, Armor = 52, Will = 50,
                 Art = new Art { BodyX = 6, BodyY = 5, Head = 5, Ears = "point", Legs = 4, Tail = true, Main = 0x29263e, Accent = 0x686072, Belly = 0xb8b5b0 },
                 Evolutions = new[] {
-                    new Stage { Id = "nogiseki", Name = "Nogiseki", Level = 10, Scale = 1.25f, Gain = "+30 max HP, +10 armor, +10 will and +6 focus", Blurb = "Indigo fire escapes narrow cracks in its stone prison. Two stone tails stand between three spectral flame tails.", Stats = new[] { S("maxHp", 30), S("armor", 10), S("will", 10), S("focus", 6) },
+                    new Stage { Id = "nogiseki", Name = "Nogiseki", Level = 16, Scale = 1.25f, Gain = "+30 max HP, +10 armor, +10 will and +6 focus", Blurb = "Indigo fire escapes narrow cracks in its stone prison. Two stone tails stand between three spectral flame tails.", Stats = new[] { S("maxHp", 30), S("armor", 10), S("will", 10), S("focus", 6) },
                         Art = new Art { BodyX = 8, BodyY = 6, Head = 6, Ears = "point", Legs = 4, Tail = true, Main = 0x29263e, Accent = 0x6555e0, Belly = 0xb8b5b0 } },
-                    new Stage { Id = "kyubishi", Name = "Kyubishi", Level = 22, Scale = 1.5f, AddElem = "spirit", Gain = "Gains Spirit type, +50 max HP, +15 armor, +20 will and +12 focus", Blurb = "Nine spectral tails fan from its rump. Escaping foxfire forms a winter cloak and gathers into a bright orb at its chest.", Stats = new[] { S("maxHp", 50), S("armor", 15), S("will", 20), S("focus", 12) },
+                    new Stage { Id = "kyubishi", Name = "Kyubishi", Level = 36, Scale = 1.5f, AddElem = "spirit", Gain = "Gains Spirit type, +50 max HP, +15 armor, +20 will and +12 focus", Blurb = "Nine spectral tails fan from its rump. Escaping foxfire forms a winter cloak and gathers into a bright orb at its chest.", Stats = new[] { S("maxHp", 50), S("armor", 15), S("will", 20), S("focus", 12) },
                         Art = new Art { BodyX = 10, BodyY = 7, Head = 7, Ears = "point", Legs = 4, Tail = true, Main = 0x29263e, Accent = 0x6555e0, Belly = 0xb8b5b0 } },
                 } },
         };
 
         static readonly Partner Toyat =
-            new Partner { Id = "golem-stage-i", Name = "Toyat", ChallengeCounter = "evolutions", ChallengeTarget = 3, ChallengeText = "Evolve 3 times.", Role = "Guardian", Blurb = "A little stone sprite bound by vines that grows into a living temple.", Elem = "stone", Move = "pebble-shot", MaxHp = 115, Might = 60, Focus = 54, Armor = 52, Will = 50, Regen = 0.6f,
+            new Partner { Id = "golem-stage-i", Name = "Toyat", ChallengeCounter = "evolutions", ChallengeTarget = 3, ChallengeText = "Evolve 3 times.", Role = "Guardian", Blurb = "A little stone sprite bound by vines that grows into a living temple.", Elem = "stone", Move = "pebble-shot", MaxHp = 115, Might = 58, Focus = 44, Armor = 64, Will = 50, Regen = 0.6f,
                 Art = new Art { BodyX = 6, BodyY = 6, Head = 6, Ears = "leaf", Main = 0xb0a68c, Accent = 0x6fdc5a, Belly = 0x8a8068 },
                 Evolutions = new[]
                 {
-                    new Stage { Id = "golem-stage-ii", Name = "Eytetl", Level = 10, Scale = 1.25f, Gain = "+30 max HP, +10 armor, +5 will and +0.4 HP regen", Stats = new[] { S("maxHp", 30), S("armor", 10), S("will", 5), S("regen", 0.4f) },
+                    new Stage { Id = "golem-stage-ii", Name = "Eytetl", Level = 16, Scale = 1.25f, Gain = "+30 max HP, +10 armor, +5 will and +0.4 HP regen", Stats = new[] { S("maxHp", 30), S("armor", 10), S("will", 5), S("regen", 0.4f) },
                         Art = new Art { BodyX = 9, BodyY = 8, Head = 6, Main = 0xb0a68c, Accent = 0x5aa83c, Belly = 0x8a8068 } },
-                    new Stage { Id = "golem-stage-iii", Name = "Xutetl", Level = 22, Scale = 1.6f, AddElem = "leaf", Gain = "Gains Bloom type, +60 max HP, +20 armor, +15 will and +6 might, but -10% speed", Stats = new[] { S("maxHp", 60), S("armor", 20), S("will", 15), S("regen", 0.6f), S("might", 6), X("speed", -0.1f) },
+                    new Stage { Id = "golem-stage-iii", Name = "Xutetl", Level = 36, Scale = 1.6f, AddElem = "leaf", Gain = "Gains Bloom type, +60 max HP, +20 armor, +15 will and +6 might, but -10% speed", Stats = new[] { S("maxHp", 60), S("armor", 20), S("will", 15), S("regen", 0.6f), S("might", 6), X("speed", -0.1f) },
                         Art = new Art { BodyX = 12, BodyY = 9, Head = 8, Ears = "round", Tail = true, Main = 0x4a7a34, Accent = 0xb0a68c, Belly = 0x3a5a2a } },
                 } };
 
@@ -361,13 +368,13 @@ namespace Swarmfall
         // picked it as their starter keep it (see FormerStarters). Drawn sprites from Codex under these older IDs;
         // keep the IDs, because saves use them.
         static readonly Partner Furrowkit =
-            new Partner { Id = "burrowkit", Name = "Furrowkit", ChallengeCounter = "runs", ChallengeTarget = 5, ChallengeText = "Play 5 runs.", Role = "Digger", Blurb = "Quick little digger that grows into a huge rock-clawed tunneller.", Elem = "fire", Move = "ember-shot", MaxHp = 105, Might = 56, Focus = 62, Armor = 49, Will = 49,
+            new Partner { Id = "burrowkit", Name = "Furrowkit", ChallengeCounter = "runs", ChallengeTarget = 5, ChallengeText = "Play 5 runs.", Role = "Digger", Blurb = "Quick little digger that grows into a huge rock-clawed tunneller.", Elem = "fire", Move = "ember-shot", MaxHp = 105, Might = 64, Focus = 58, Armor = 50, Will = 44,
                 Art = new Art { BodyX = 5, BodyY = 4, Head = 5, Ears = "point", Tail = true, Main = 0xe08a3c, Accent = 0xb09e86, Belly = 0xecd9b2 },
                 Evolutions = new[]
                 {
-                    new Stage { Id = "burrower", Name = "Burrowbat", Level = 10, Scale = 1.2f, Gain = "+25 max HP, +10 armor, +10 will and +6 focus", Stats = new[] { S("maxHp", 25), S("armor", 10), S("will", 10), S("focus", 6) },
+                    new Stage { Id = "burrower", Name = "Burrowbat", Level = 16, Scale = 1.2f, Gain = "+25 max HP, +10 armor, +10 will and +6 focus", Stats = new[] { S("maxHp", 25), S("armor", 10), S("will", 10), S("focus", 6) },
                         Art = new Art { BodyX = 7, BodyY = 5, Head = 6, Ears = "point", Tail = true, Main = 0xc8562b, Accent = 0xb09e86, Belly = 0xebd7b0 } },
-                    new Stage { Id = "stonehog", Name = "Borrog", Level = 22, Scale = 1.5f, AddElem = "stone", Gain = "Gains Stone type, +60 max HP, +20 armor, +10 will, +6 focus and +9 might, but -10% move speed", Stats = new[] { S("maxHp", 60), S("armor", 20), S("will", 10), S("focus", 6), S("might", 9), X("speed", -0.1f) },
+                    new Stage { Id = "stonehog", Name = "Borrog", Level = 36, Scale = 1.5f, AddElem = "stone", Gain = "Gains Stone type, +60 max HP, +20 armor, +10 will, +6 focus and +9 might, but -10% move speed", Stats = new[] { S("maxHp", 60), S("armor", 20), S("will", 10), S("focus", 6), S("might", 9), X("speed", -0.1f) },
                         Art = new Art { BodyX = 10, BodyY = 8, Head = 7, Ears = "horn", Main = 0x3a2c2b, Accent = 0xb09e86, Belly = 0xc8532a } },
                 } };
 
@@ -375,47 +382,48 @@ namespace Swarmfall
         // Iron at Dealeach instead of becoming a third type. Stats, move, challenge, evolve level and signature fusion
         // were proposed by Claude on 2026-11-05 and are not yet approved.
         static readonly Partner Sleach =
-            new Partner { Id = "sleach", Name = "Sleach", Elem2 = "iron", ChallengeCounter = "guardians", ChallengeTarget = 4, ChallengeText = "Beat 4 guardians.", Role = "Lancer", Blurb = "A hunched seaweed kelpie with a steel harpoon horn that becomes a gold-masked sea serpent.", Elem = "basic", Move = "harpoon-lance", MaxHp = 105, Might = 62, Focus = 54, Armor = 54, Will = 46,
+            new Partner { Id = "sleach", Name = "Sleach", Elem2 = "iron", ChallengeCounter = "guardians", ChallengeTarget = 4, ChallengeText = "Beat 4 guardians.", Role = "Lancer", Blurb = "A hunched seaweed kelpie with a steel harpoon horn that becomes a gold-masked sea serpent.", Elem = "basic", Move = "harpoon-lance", MaxHp = 105, Might = 70, Focus = 44, Armor = 58, Will = 44,
                 Art = new Art { BodyX = 6, BodyY = 5, Head = 5, Ears = "horn", Tail = true, Main = 0x7aa89a, Accent = 0x9fb4c8, Belly = 0xb8d0c4 },
                 Evolutions = new[]
                 {
-                    new Stage { Id = "dealeach", Name = "Dealeach", Level = 16, Scale = 1.4f, AddElem = "volt", Gain = "Volt type replaces Iron, Lightning Charge can be learned, +45 max HP, +5 armor, +10 will, +9 might, +6 focus and +10% move speed", Stats = new[] { S("maxHp", 45), S("armor", 5), S("will", 10), S("might", 9), S("focus", 6), X("speed", 0.1f) },
+                    new Stage { Id = "dealeach", Name = "Dealeach", Level = 28, Scale = 1.4f, AddElem = "volt", Gain = "Volt type replaces Iron, Lightning Charge can be learned, +45 max HP, +5 armor, +10 will, +9 might, +6 focus and +10% move speed", Stats = new[] { S("maxHp", 45), S("armor", 5), S("will", 10), S("might", 9), S("focus", 6), X("speed", 0.1f) },
                         Art = new Art { BodyX = 8, BodyY = 6, Head = 6, Ears = "horn", Tail = true, Main = 0x9ee8d0, Accent = 0xe0b040, Belly = 0xc8f4e0, Angry = true } },
                 } };
 
-        // Names, types and drawn sheets approved by the user (sheets from Codex). At level 10 Guwug branches by
-        // whichever of Focus, Might or Armor grew most this run (user, 2026-11-09), then each branch carries on
+        // Names, types and drawn sheets approved by the user (sheets from Codex). At level 16 Guwug branches by
+        // whichever of Focus, Might or Armor is highest (user, 2026-11-09; 2026-12-11: its actual stats, from an even
+        // base, so only how it's trained decides), then each branch carries on
         // along its own line. Stats, move, levels and challenge are proposals by Claude, not yet approved.
         static readonly Partner Guwug =
             new Partner { Id = "guwug", Name = "Guwug", ChallengeCounter = "caught", ChallengeTarget = 6, ChallengeText = "Catch 6 wild creatures.", Role = "Vessel", Blurb = "A sealed, rope-bound clay jar that grows into whatever it trains to be.", Elem = "basic", Move = "quick-jab", MaxHp = 100, Might = 54, Focus = 54, Armor = 54, Will = 54,
                 Art = new Art { BodyX = 6, BodyY = 6, Head = 5, Main = 0xb0683c, Accent = 0xe0c070, Belly = 0xc8885a },
-                FormLevel = 10,
+                FormLevel = 16,
                 Forms = new[]
                 {
-                    new Stage { Id = "wuguun", Name = "Wuguun", Level = 10, Scale = 1.25f, AddElem = "venom", Trigger = "focus", Gain = "Focus grew most: becomes a silk cocoon. Gains Toxic type, +30 max HP, +5 armor, +10 will and +6 focus",
+                    new Stage { Id = "wuguun", Name = "Wuguun", Level = 16, Scale = 1.25f, AddElem = "venom", Trigger = "focus", Gain = "Focus is highest: becomes a silk cocoon. Gains Toxic type, +30 max HP, +5 armor, +10 will and +6 focus",
                         Stats = new[] { S("maxHp", 30), S("armor", 5), S("will", 10), S("focus", 6) },
                         Art = new Art { BodyX = 7, BodyY = 8, Head = 5, Legs = 0, Main = 0xf0e6c8, Accent = 0xd0a040, Belly = 0xc89060 },
                         Next = new[]
                         {
-                            new Stage { Id = "jingu", Name = "Jingu", Level = 22, Scale = 1.5f, Elem = "spirit", Gain = "Spirit type replaces Basic, +50 max HP, +5 armor, +15 will and +9 focus",
+                            new Stage { Id = "jingu", Name = "Jingu", Level = 36, Scale = 1.5f, Elem = "spirit", Gain = "Spirit type replaces Basic, +50 max HP, +5 armor, +15 will and +9 focus",
                                 Stats = new[] { S("maxHp", 50), S("armor", 5), S("will", 15), S("focus", 9) },
                                 Art = new Art { BodyX = 6, BodyY = 6, Head = 6, Wings = true, Legs = 0, Main = 0xd8a850, Accent = 0x5a4030, Belly = 0xe8c890 } },
                         } },
-                    new Stage { Id = "gushe", Name = "Gushe", Level = 10, Scale = 1.25f, AddElem = "venom", Trigger = "might", Gain = "Might grew most: becomes an upturned clay snake. Gains Toxic type, +30 max HP, +10 armor, +5 will and +6 might",
+                    new Stage { Id = "gushe", Name = "Gushe", Level = 16, Scale = 1.25f, AddElem = "venom", Trigger = "might", Gain = "Might is highest: becomes an upturned clay snake. Gains Toxic type, +30 max HP, +10 armor, +5 will and +6 might",
                         Stats = new[] { S("maxHp", 30), S("armor", 10), S("will", 5), S("might", 6) },
                         Art = new Art { BodyX = 8, BodyY = 7, Head = 6, Legs = 0, Tail = true, Main = 0x9a5a34, Accent = 0xb04fd0, Belly = 0xd09a6a, Angry = true },
                         Next = new[]
                         {
-                            new Stage { Id = "jiangu", Name = "Jiangu", Level = 22, Scale = 1.5f, Elem = "iron", Gain = "Iron type replaces Basic, +55 max HP, +15 armor, +10 will and +9 might",
+                            new Stage { Id = "jiangu", Name = "Jiangu", Level = 36, Scale = 1.5f, Elem = "iron", Gain = "Iron type replaces Basic, +55 max HP, +15 armor, +10 will and +9 might",
                                 Stats = new[] { S("maxHp", 55), S("armor", 15), S("will", 10), S("might", 9) },
                                 Art = new Art { BodyX = 9, BodyY = 8, Head = 6, Legs = 0, Tail = true, Main = 0x9fb4c8, Accent = 0xb04fd0, Belly = 0xc8a060, Angry = true } },
                         } },
-                    new Stage { Id = "xigu", Name = "Xigu", Level = 10, Scale = 1.2f, AddElem = "venom", Trigger = "armor", Gain = "Armor grew most: becomes a tipped clay lizard. Gains Toxic type, +35 max HP, +15 armor and +5 will",
+                    new Stage { Id = "xigu", Name = "Xigu", Level = 16, Scale = 1.2f, AddElem = "venom", Trigger = "armor", Gain = "Armor is highest: becomes a tipped clay lizard. Gains Toxic type, +35 max HP, +15 armor and +5 will",
                         Stats = new[] { S("maxHp", 35), S("armor", 15), S("will", 5) },
                         Art = new Art { BodyX = 8, BodyY = 5, Head = 5, Legs = 4, Tail = true, Main = 0xb0683c, Accent = 0x8a50b0, Belly = 0x8a6040 },
                         Next = new[]
                         {
-                            new Stage { Id = "jugu", Name = "Jugu", Level = 22, Scale = 1.5f, Elem = "stone", Gain = "Stone type replaces Basic, +60 max HP, +25 armor, +10 will and +6 might, but -10% move speed",
+                            new Stage { Id = "jugu", Name = "Jugu", Level = 36, Scale = 1.5f, Elem = "stone", Gain = "Stone type replaces Basic, +60 max HP, +25 armor, +10 will and +6 might, but -10% move speed",
                                 Stats = new[] { S("maxHp", 60), S("armor", 25), S("will", 10), S("might", 6), X("speed", -0.1f) },
                                 Art = new Art { BodyX = 10, BodyY = 7, Head = 6, Legs = 4, Tail = true, Main = 0xa0603a, Accent = 0x8a50b0, Belly = 0x7a5a3a } },
                         } },
@@ -424,14 +432,14 @@ namespace Swarmfall
         // Ghost-flower line (user-designed, sheets from Codex). Names and levels weren't assigned yet, so the names are
         // placeholders and the asset IDs are Codex's temporary ones. Stats, move, levels and challenge are Claude's proposals.
         static readonly Partner GhostFlower =
-            new Partner { Id = "ghost-flower-stage-1", Name = "Ghost Sprout", ChallengeCounter = "bestLevel", ChallengeTarget = 20, ChallengeText = "Reach level 20 in a run.", Role = "Haunter", Blurb = "A pale little plant spirit with only eyes for a face, that grows into a ghostly flower queen.", Elem = "leaf", Elem2 = "spirit", Move = "spore-cloud", MaxHp = 95, Might = 48, Focus = 66, Armor = 46, Will = 56,
+            new Partner { Id = "ghost-flower-stage-1", Name = "Ghost Sprout", ChallengeCounter = "bestLevel", ChallengeTarget = 20, ChallengeText = "Reach level 20 in a run.", Role = "Haunter", Blurb = "A pale little plant spirit with only eyes for a face, that grows into a ghostly flower queen.", Elem = "leaf", Elem2 = "spirit", Move = "spore-cloud", MaxHp = 95, Might = 40, Focus = 72, Armor = 44, Will = 60,
                 Art = new Art { BodyX = 5, BodyY = 5, Head = 5, Legs = 0, Main = 0xf0f0ea, Accent = 0x9a70d0, Belly = 0xe0e0d8 },
                 Evolutions = new[]
                 {
-                    new Stage { Id = "ghost-flower-stage-2", Name = "Ghost Bell", Level = 10, Scale = 1.25f, Gain = "+30 max HP, +5 armor, +10 will and +6 focus",
+                    new Stage { Id = "ghost-flower-stage-2", Name = "Ghost Bell", Level = 16, Scale = 1.25f, Gain = "+30 max HP, +5 armor, +10 will and +6 focus",
                         Stats = new[] { S("maxHp", 30), S("armor", 5), S("will", 10), S("focus", 6) },
                         Art = new Art { BodyX = 6, BodyY = 7, Head = 5, Legs = 0, Main = 0xf0f0ea, Accent = 0x202020, Belly = 0xe8d040 } },
-                    new Stage { Id = "ghost-flower-stage-3", Name = "Ghost Queen", Level = 22, Scale = 1.6f, Gain = "+55 max HP, +5 armor, +15 will and +12 focus",
+                    new Stage { Id = "ghost-flower-stage-3", Name = "Ghost Queen", Level = 36, Scale = 1.6f, Gain = "+55 max HP, +5 armor, +15 will and +12 focus",
                         Stats = new[] { S("maxHp", 55), S("armor", 5), S("will", 15), S("focus", 12) },
                         Art = new Art { BodyX = 7, BodyY = 9, Head = 6, Legs = 0, Main = 0xf4f4ee, Accent = 0x6fdc5a, Belly = 0xe8d040 } },
                 } };
@@ -439,7 +447,7 @@ namespace Swarmfall
         // Shuma'ko: name, type and final art approved by the user on 2026-11-11 (sheet from Codex). One stage. Stats, move and
         // challenge are Claude's proposals.
         static readonly Partner Shumako =
-            new Partner { Id = "shumako", Name = "Shuma'ko", ChallengeCounter = "bestLevel", ChallengeTarget = 30, ChallengeText = "Reach level 30 in a run.", Role = "Phantom", Blurb = "A painted straw spirit that hums on joined red wings inside a thin shroud of cloud.", Elem = "spirit", Move = "wail", MaxHp = 90, Might = 50, Focus = 66, Armor = 44, Will = 56,
+            new Partner { Id = "shumako", Name = "Shuma'ko", ChallengeCounter = "bestLevel", ChallengeTarget = 30, ChallengeText = "Reach level 30 in a run.", Role = "Phantom", Blurb = "A painted straw spirit that hums on joined red wings inside a thin shroud of cloud.", Elem = "spirit", Move = "wail", MaxHp = 90, Might = 42, Focus = 64, Armor = 44, Will = 66,
                 Art = new Art { BodyX = 5, BodyY = 6, Head = 5, Legs = 0, Wings = true, Main = 0xe8e0c8, Accent = 0xc03030, Belly = 0x202020 } };
 
         // Only the Bachi creatures eat (user's design, sheets from Codex): Ramhorn makes Rambachious, Shuma'ko makes Shumobachi,
@@ -448,24 +456,24 @@ namespace Swarmfall
         // creature (user, 2026-11-26). Levels, stats, move and challenge are Claude's proposals.
         static Stage Rambachiko(string consumes)
         {
-            return new Stage { Id = "rambachiko", Name = "Rambachi'ko", Level = 22, Scale = 1.6f, Elem = "fire", AddElem = "spirit", Consumes = consumes,
+            return new Stage { Id = "rambachiko", Name = "Rambachi'ko", Level = 36, Scale = 1.6f, Elem = "fire", AddElem = "spirit", Consumes = consumes,
                 Gain = "Eats a " + (consumes == "ramhorn" ? "Ramhorn" : "Shuma'ko") + ". Becomes Flame/Spirit, +70 max HP, +15 armor, +15 will, +12 might and +12 focus",
                 Stats = new[] { S("maxHp", 70), S("armor", 15), S("will", 15), S("might", 12), S("focus", 12) },
                 Art = new Art { BodyX = 8, BodyY = 8, Head = 6, Legs = 0, Wings = true, Tail = true, Main = 0xd07a3c, Accent = 0x202020, Belly = 0xf0e0c0, Angry = true } };
         }
 
         static readonly Partner Bachibebi =
-            new Partner { Id = "bachibebi", Name = "Bachibebi", ChallengeCounter = "caught", ChallengeTarget = 10, ChallengeText = "Catch 10 wild creatures.", Role = "Devourer", Blurb = "A short, bulging, sly-fanged snake that grows by devouring its allies.", Elem = "basic", Move = "quick-jab", MaxHp = 100, Might = 60, Focus = 52, Armor = 54, Will = 50,
+            new Partner { Id = "bachibebi", Name = "Bachibebi", ChallengeCounter = "caught", ChallengeTarget = 10, ChallengeText = "Catch 10 wild creatures.", Role = "Devourer", Blurb = "A short, bulging, sly-fanged snake that grows by devouring its allies.", Elem = "basic", Move = "quick-jab", MaxHp = 100, Might = 66, Focus = 46, Armor = 56, Will = 48,
                 Art = new Art { BodyX = 6, BodyY = 3, Head = 4, Legs = 0, Tail = true, Main = 0xb08850, Accent = 0x6a4a2a, Belly = 0xd8c090 },
-                FormLevel = 10,
+                FormLevel = 16,
                 Forms = new[]
                 {
-                    new Stage { Id = "rambachious", Name = "Rambachious", Level = 10, Scale = 1.35f, AddElem = "fire", Consumes = "ramhorn",
+                    new Stage { Id = "rambachious", Name = "Rambachious", Level = 16, Scale = 1.35f, AddElem = "fire", Consumes = "ramhorn",
                         Gain = "Eats a Ramhorn. Gains Flame type, +35 max HP, +10 armor, +5 will, +9 might and +3 focus",
                         Stats = new[] { S("maxHp", 35), S("armor", 10), S("will", 5), S("might", 9), S("focus", 3) },
                         Art = new Art { BodyX = 8, BodyY = 7, Head = 6, Ears = "horn", Main = 0xc8783a, Accent = 0x6a4a2a, Belly = 0xf0dcb0, Angry = true },
                         Next = new[] { Rambachiko("shumako") } },
-                    new Stage { Id = "shumobachi", Name = "Shumobachi", Level = 10, Scale = 1.3f, AddElem = "spirit", Consumes = "shumako",
+                    new Stage { Id = "shumobachi", Name = "Shumobachi", Level = 16, Scale = 1.3f, AddElem = "spirit", Consumes = "shumako",
                         Gain = "Eats a Shuma'ko. Gains Spirit type, +30 max HP, +5 armor, +10 will, +9 focus and +3 might",
                         Stats = new[] { S("maxHp", 30), S("armor", 5), S("will", 10), S("focus", 9), S("might", 3) },
                         Art = new Art { BodyX = 6, BodyY = 6, Head = 5, Legs = 0, Wings = true, Main = 0xd8c890, Accent = 0xc03030, Belly = 0x202020 },
@@ -481,7 +489,7 @@ namespace Swarmfall
             new Partner { Id = "porkcelin", Name = "Porkcelin", Hidden = true, RevealCounter = "porkcelinBroken", JoinsOnChallenge = true,
                 ChallengeCounter = "boarderSpent", ChallengeTarget = PorkcelinSpend, ChallengeText = "Spend 300,000 gold at Boarder's stall, in total across runs.",
                 Role = "Piggy bank", Blurb = "A rigid porcelain piggy bank that hops on stubby legs with a gold coin stuck in its slot. Luck and gold follow it around.",
-                Elem = "stone", Move = "spare-change", MaxHp = 95, Might = 58, Focus = 50, Armor = 60, Will = 48,
+                Elem = "stone", Move = "spare-change", MaxHp = 95, Might = 58, Focus = 44, Armor = 66, Will = 48,
                 Luck = 0.15f, GoldGain = 0.15f, LuckPerLevel = 0.006f, GoldPerLevel = 0.006f,
                 Art = new Art { BodyX = 6, BodyY = 5, Head = 5, Ears = "round", Legs = 4, Main = 0xf2e6dc, Accent = 0xc8563c, Belly = 0xf2e6dc },
                 Evolutions = new[] {
@@ -598,16 +606,211 @@ namespace Swarmfall
             all.Add(Shumako);
             all.Add(Bachibebi);
             all.Add(Porkcelin);
-            all.Add(FromEnemy("skitter", "Scrapper", "A nimble pest that darts around throwing quick jabs.", "quick-jab", 60, 50, 95, 52, 48, 0, "kills", 500, "Get 500 knockouts in total."));
-            all.Add(FromEnemy("spitter", "Sniper", "Sprays slowing bubbles from a safe distance.", "bubble-burst", 50, 64, 90, 44, 52, 0, "runs", 3, "Play 3 runs."));
-            all.Add(FromEnemy("sporeling", "Spreader", "Surrounds itself with a slowing cloud and heals as it goes.", "spore-cloud", 50, 58, 100, 48, 54, 1, "bestLevel", 15, "Reach level 15 in a run."));
-            all.Add(FromEnemy("wisp", "Curser", "Curses the ground under single targets for heavy damage.", "hex-smite", 46, 68, 85, 42, 54, 0, "caught", 3, "Catch 3 wild creatures."));
-            all.Add(FromEnemy("batling", "Screamer", "Fragile, but its wide scream stuns everything close.", "screech", 54, 58, 80, 46, 52, 0.5f, "bestLevel", 25, "Reach level 25 in a run."));
-            all.Add(FromEnemy("ramhorn", "Bruiser", "Sweeps wide cones of flame at close range.", "fire-fan", 60, 62, 115, 48, 40, 0, "guardians", 3, "Beat 3 guardians."));
-            all.Add(FromEnemy("shockling", "Striker", "Hits everything in a straight line with lightning.", "arc-lance", 48, 66, 90, 46, 50, 0, "evolutions", 6, "Evolve 6 times."));
-            all.Add(FromEnemy("brute", "Juggernaut", "Enormous and slow to kill, lobbing explosive boulders.", "boulder-lob", 68, 44, 170, 62, 48, 0, "wins", 1, "Clear the tower once."));
+            all.Add(FromEnemy("skitter", "Scrapper", "A nimble pest that darts around throwing quick jabs.", "quick-jab", 68, 42, 95, 54, 46, 0, "kills", 500, "Get 500 knockouts in total."));
+            all.Add(FromEnemy("spitter", "Sniper", "Sprays slowing bubbles from a safe distance.", "bubble-burst", 42, 72, 90, 42, 54, 0, "runs", 3, "Play 3 runs."));
+            all.Add(FromEnemy("sporeling", "Spreader", "Surrounds itself with a slowing cloud and heals as it goes.", "spore-cloud", 42, 64, 100, 46, 58, 1, "bestLevel", 15, "Reach level 15 in a run."));
+            all.Add(FromEnemy("wisp", "Curser", "Curses the ground under single targets for heavy damage.", "hex-smite", 38, 76, 85, 40, 56, 0, "caught", 3, "Catch 3 wild creatures."));
+            all.Add(FromEnemy("batling", "Screamer", "Fragile, but its wide scream stuns everything close.", "screech", 50, 64, 80, 42, 54, 0.5f, "bestLevel", 25, "Reach level 25 in a run."));
+            all.Add(FromEnemy("ramhorn", "Bruiser", "Sweeps wide cones of flame at close range.", "fire-fan", 70, 56, 115, 50, 34, 0, "guardians", 3, "Beat 3 guardians."));
+            all.Add(FromEnemy("shockling", "Striker", "Hits everything in a straight line with lightning.", "arc-lance", 52, 70, 90, 42, 46, 0, "evolutions", 6, "Evolve 6 times."));
+            all.Add(FromEnemy("brute", "Juggernaut", "Enormous and slow to kill, lobbing explosive boulders.", "boulder-lob", 74, 36, 170, 68, 44, 0, "wins", 1, "Clear the tower once."));
             return all.ToArray();
         }
+
+        // ---- Growth and temperament (user, 2026-12-11: a simplified stat system so each line plays differently) ----
+        // Every level up to GrowthLevels the current stage's lean shares out a growth budget of LeadGrowth +
+        // SecondGrowth of each stat's base value: two stats get LeadGrowth and SecondGrowth, three get 40%, 40% and
+        // 20% (two main stats and a minor one), an even lean (empty) EvenGrowth to each of Might, Focus, Armor and Will. Max HP grows HpGrowth.
+        // Flat, not compounding, so endless Survival runs don't snowball. A stage without an entry keeps the lean of
+        // the stage before it; a line without one leans on its two best base stats. Guwug and Quilven grow evenly, so
+        // their branches and forms aren't pushed either way.
+        // Stages can lean differently (user, 2026-12-11), so how long you keep each stage shapes the final creature:
+        // evolving on time gives the line's usual build, holding a stage back keeps more of its growth.
+        public const float LeadGrowth = 0.006f, SecondGrowth = 0.003f, HpGrowth = 0.004f, EvenGrowth = 0.00225f;
+        // Stats are weighed at level 100 (user, 2026-12-14), as in the RPG's level formula: growth, catch-up and the
+        // level-100 values all work on that scale. Runs can still level past it (overlevelling, user 2026-12-14):
+        // later levels keep giving picks but add no growth.
+        public const int StatLevel = 100, GrowthLevels = StatLevel;
+        // Speed has no per-line base, so it grows from the starting move speed.
+        public const float BaseSpeed = 8;
+        public static readonly Dictionary<string, string[]> Leans = new Dictionary<string, string[]>
+        {
+            // User, 2026-12-14: Chichar grows Speed and Focus with a little Might, Bijiban evenly, Chamzahar Might
+            // (attack) and Speed with a little Focus.
+            { "chichar", new[] { "speed", "focus", "might" } }, { "bijiban", new string[0] }, { "chamzahar", new[] { "might", "speed", "focus" } },
+            { "fugiri", new[] { "armor", "will" } },
+            { "kitseki", new[] { "focus", "will" } },
+            { "burrowkit", new[] { "might", "armor" } }, { "stonehog", new[] { "might", "armor" } },
+            { "slime-basic", new string[0] },
+            { "slime-flame", new[] { "focus", "might" } }, { "slime-tide", new[] { "will", "focus" } }, { "slime-bloom", new[] { "will", "armor" } },
+            { "slime-volt", new[] { "focus", "might" } }, { "slime-stone", new[] { "armor", "might" } }, { "slime-iron", new[] { "armor", "will" } },
+            { "slime-venom", new[] { "focus", "will" } }, { "slime-spirit", new[] { "focus", "will" } }, { "slime-sky", new[] { "might", "focus" } },
+            { "golem-stage-i", new[] { "armor", "might" } }, { "golem-stage-iii", new[] { "armor", "will" } },
+            { "sleach", new[] { "might", "armor" } }, { "dealeach", new[] { "might", "focus" } },
+            { "guwug", new string[0] }, { "wuguun", new[] { "focus", "will" } }, { "gushe", new[] { "might", "armor" } }, { "xigu", new[] { "armor", "will" } },
+            { "ghost-flower-stage-1", new[] { "focus", "will" } },
+            { "shumako", new[] { "will", "focus" } },
+            { "bachibebi", new[] { "might", "armor" } }, { "rambachious", new[] { "might", "armor" } }, { "shumobachi", new[] { "focus", "will" } },
+            { "porkcelin", new[] { "armor", "might" } },
+        };
+
+        // Personalized creatures (user, 2026-12-11): moves each line favours. They come up PreferredWeight times as
+        // often as other learnable moves in level-up offers and carry a "Favourite" tag. Moves the current stage
+        // can't learn are skipped. Quilven (forms follow its moves) and Guwug (only training decides) have none.
+        public const int PreferredWeight = 3;
+        public static readonly Dictionary<string, string[]> Preferred = new Dictionary<string, string[]>
+        {
+            { "chichar", new[] { "skyfall", "chain-lightning", "arc-lance", "toxic-cloud", "fester" } },
+            { "fugiri", new[] { "droplet", "bubble-burst", "surge", "riptide", "pinpoint" } },
+            { "kitseki", new[] { "shard-orbit", "rockslide", "hex", "hex-smite", "wail" } },
+            { "burrowkit", new[] { "flame-claw", "flare-charge", "ember-shot", "rockslide", "boulder-lob" } },
+            { "golem-stage-i", new[] { "shard-orbit", "boulder-lob", "rockslide", "thorn-orbit", "sap-bite" } },
+            { "sleach", new[] { "harpoon-lance", "pinpoint", "steady-strike", "blade-fan", "zip-jab" } },
+            { "ghost-flower-stage-1", new[] { "spore-cloud", "seed-bomb", "sun-shot", "hex", "wail" } },
+            { "shumako", new[] { "wail", "hex" } },
+            { "bachibebi", new[] { "quick-jab", "steady-strike", "flame-claw", "flare-charge", "hex" } },
+            { "porkcelin", new[] { "shard-orbit", "boulder-lob", "pinpoint", "anvil-drop" } },
+            { "skitter", new[] { "quick-jab", "steady-strike" } },
+            { "spitter", new[] { "bubble-burst", "surge", "droplet" } },
+            { "sporeling", new[] { "spore-cloud", "seed-bomb", "thorn-orbit" } },
+            { "wisp", new[] { "hex-smite", "hex", "wail" } },
+            { "batling", new[] { "screech", "quick-jab" } },
+            { "ramhorn", new[] { "flame-claw", "flare-charge", "fire-fan" } },
+            { "shockling", new[] { "arc-lance", "zip-jab", "chain-lightning" } },
+            { "brute", new[] { "boulder-lob", "rockslide", "shard-orbit" } },
+        };
+
+        public static bool Prefers(Partner p, string moveId)
+        {
+            string[] list;
+            return Preferred.TryGetValue(p.Id, out list) && Array.IndexOf(list, moveId) >= 0;
+        }
+
+        // The lean of a line with no entry: its two best base stats (first listed wins a tie).
+        public static string[] DefaultLean(Partner p)
+        {
+            var stats = new List<KeyValuePair<string, float>> { new KeyValuePair<string, float>("might", p.Might), new KeyValuePair<string, float>("focus", p.Focus), new KeyValuePair<string, float>("armor", p.Armor), new KeyValuePair<string, float>("will", p.Will) };
+            var sorted = new List<KeyValuePair<string, float>>(stats);
+            sorted.Sort((a, b) => b.Value != a.Value ? b.Value.CompareTo(a.Value) : stats.IndexOf(a).CompareTo(stats.IndexOf(b)));
+            return new[] { sorted[0].Key, sorted[1].Key };
+        }
+
+        public static readonly string[] LeanStats = { "might", "focus", "armor", "will" };
+        // Every stat a lean can name.
+        public static readonly string[] GrowthStats = { "might", "focus", "armor", "will", "speed" };
+
+        public static string[] LeanOf(Partner p) { string[] lean; return Leans.TryGetValue(p.Id, out lean) ? lean : DefaultLean(p); }
+
+        // Level-100 values (max HP, Might, Focus, Armor, Will) for paths that would otherwise end weak, keyed by the
+        // path's last stage (user, 2026-12-14). Single-stage creatures are strong, simple monotypes for team building;
+        // Sleach and Quilven change shape only once. All land slightly under to on par with final-stage evolutions.
+        // They keep their base stats and lean, and every level adds an even extra step (CatchUp) so a path evolving on
+        // time reaches these values at level 100.
+        public static readonly Dictionary<string, float[]> Level100 = new Dictionary<string, float[]>
+        {
+            { "dealeach", new float[] { 225, 128, 72, 76, 56 } },
+            { "slime-flame", new float[] { 215, 82, 94, 68, 68 } }, { "slime-tide", new float[] { 215, 69, 82, 68, 92 } },
+            { "slime-bloom", new float[] { 215, 69, 69, 80, 92 } }, { "slime-volt", new float[] { 215, 82, 94, 68, 68 } },
+            { "slime-stone", new float[] { 215, 82, 69, 92, 68 } }, { "slime-iron", new float[] { 215, 69, 69, 92, 80 } },
+            { "slime-venom", new float[] { 215, 69, 94, 68, 80 } }, { "slime-spirit", new float[] { 215, 69, 94, 68, 80 } },
+            { "slime-sky", new float[] { 215, 94, 82, 68, 68 } },
+            { "shumako", new float[] { 200, 49, 97, 51, 123 } },
+            { "skitter", new float[] { 205, 124, 49, 82, 54 } },
+            { "spitter", new float[] { 195, 49, 128, 49, 82 } },
+            { "sporeling", new float[] { 215, 49, 119, 54, 88 } },
+            { "wisp", new float[] { 190, 45, 132, 47, 86 } },
+            { "batling", new float[] { 185, 59, 120, 49, 82 } },
+            { "ramhorn", new float[] { 225, 126, 85, 59, 40 } },
+            { "shockling", new float[] { 200, 79, 128, 50, 54 } },
+            { "brute", new float[] { 245, 128, 42, 102, 51 } },
+        };
+
+        static readonly string[] HundredStats = { "maxHp", "might", "focus", "armor", "will" };
+        static readonly Dictionary<string, float[]> catchUps = new Dictionary<string, float[]>();
+
+        // The extra growth per level (max HP, Might, Focus, Armor, Will) that takes this path (the stages after the
+        // first) from its usual level-100 stats to Level100, evolving on time with an Even temperament; null if the
+        // path has no level-100 values.
+        public static float[] CatchUp(Partner p, Stage[] path)
+        {
+            string id = path.Length > 0 ? path[path.Length - 1].Id : p.Id;
+            float[] goal, up;
+            if (!Level100.TryGetValue(id, out goal)) return null;
+            string key = p.Id + "/" + id;
+            if (catchUps.TryGetValue(key, out up)) return up;
+            float[] start = { p.MaxHp, p.Might, p.Focus, p.Armor, p.Will };
+            var v = (float[])start.Clone();
+            foreach (Stage st in path)
+                foreach (StatChange c in st.Stats)
+                {
+                    int i = Array.IndexOf(HundredStats, c.Stat);
+                    if (i >= 0 && !c.Mul) v[i] += c.Value;
+                }
+            for (int level = 2; level <= StatLevel; level++)
+            {
+                // Growth on reaching a level uses the stage held before it, as in Player.GrowLevel.
+                int held = 0;
+                for (int k = 0; k < path.Length; k++) if ((k == 0 && p.Forms != null ? p.FormLevel : path[k].Level) <= level - 1) held = k + 1;
+                string[] lean = null;
+                for (int k = held; k >= 1 && lean == null; k--) Leans.TryGetValue(path[k - 1].Id, out lean);
+                if (lean == null && !Leans.TryGetValue(p.Id, out lean)) lean = DefaultLean(p);
+                v[0] += start[0] * HpGrowth;
+                for (int i = 1; i < 5; i++) v[i] += start[i] * Player.LeanGrowth(lean, HundredStats[i]);
+            }
+            up = new float[5];
+            for (int i = 0; i < 5; i++) up[i] = (goal[i] - v[i]) / (StatLevel - 1);
+            catchUps[key] = up;
+            return up;
+        }
+
+        // How many times the line changes shape on its main path.
+        public static int Changes(Partner p)
+        {
+            if (p.Forms != null) return 1 + p.Forms[0].Next.Length;
+            return p.Evolutions.Length;
+        }
+
+        // "Focus most, then Might", "evenly", or "Speed and Focus most, then Might".
+        public static string LeanText(string[] lean)
+        {
+            if (lean.Length == 0) return "evenly";
+            if (lean.Length == 1) return StatName(lean[0]);
+            if (lean.Length == 3) return StatName(lean[0]) + " and " + StatName(lean[1]) + " most, then " + StatName(lean[2]);
+            return StatName(lean[0]) + " most, then " + StatName(lean[1]);
+        }
+
+        // "Grows Speed most, then Focus; as Bijiban evenly; …", for menus. Later stages are listed when their lean
+        // differs; branches and forms aren't, as there can be many.
+        public static string GrowthText(Partner p)
+        {
+            string[] lean = LeanOf(p);
+            string text = "Grows " + LeanText(lean);
+            foreach (Stage st in p.Evolutions)
+            {
+                string[] next;
+                if (!Leans.TryGetValue(st.Id, out next) || string.Join(",", next) == string.Join(",", lean)) continue;
+                text += "; as " + st.Name + " " + LeanText(next);
+                lean = next;
+            }
+            string[] fav;
+            if (Preferred.TryGetValue(p.Id, out fav)) text += " · Favours " + string.Join(", ", Array.ConvertAll(fav, id => Move(id).Name));
+            return text;
+        }
+
+        public static string StatName(string stat) { return stat == "maxHp" ? "Max HP" : char.ToUpper(stat[0]) + stat.Substring(1); }
+
+        // Rolled for each run: +Up to one stat and -Down to another, or Even. The raised stat also grows TemperGrowth
+        // more each level and the lowered stat that much less. Guwug's branch counts it like any other stat change.
+        public const float TemperUp = 0.1f, TemperDown = 0.1f, TemperGrowth = 0.003f;
+        public static readonly Temperament[] Temperaments =
+        {
+            new Temperament("even", "Even", null, null),
+            new Temperament("brash", "Brash", "might", "focus"), new Temperament("reckless", "Reckless", "might", "armor"), new Temperament("headstrong", "Headstrong", "might", "will"),
+            new Temperament("studious", "Studious", "focus", "might"), new Temperament("dreamy", "Dreamy", "focus", "armor"), new Temperament("intense", "Intense", "focus", "will"),
+            new Temperament("placid", "Placid", "armor", "might"), new Temperament("stolid", "Stolid", "armor", "focus"), new Temperament("stubborn", "Stubborn", "armor", "will"),
+            new Temperament("pensive", "Pensive", "will", "might"), new Temperament("watchful", "Watchful", "will", "focus"), new Temperament("spirited", "Spirited", "will", "armor"),
+        };
+        public static Temperament Temper(string id) { return Array.Find(Temperaments, t => t.Id == id) ?? Temperaments[0]; }
 
         public static readonly Partner[] Partners = BuildRoster();
 
@@ -811,6 +1014,11 @@ namespace Swarmfall
             U("crit", "Precision", "+1% crit chance per level", "crit", 0.01f, false, 5, 30),
             U("armor", "Shell", "+0.6% armor and will per level", "guard", 0.006f, true, 5, 30),
             U("regen", "Mending", "+0.2 HP regen per level", "regen", 0.2f, false, 5, 30),
+            // One stat each (user, 2026-12-11), so a line can be trained in one direction; Guwug's branch counts them.
+            U("brawn", "Brawn", "+0.5% might per level", "might", 0.005f, true, 6, 25),
+            U("insight", "Insight", "+0.5% focus per level", "focus", 0.005f, true, 6, 25),
+            U("plating", "Plating", "+0.5% armor per level", "armor", 0.005f, true, 6, 25),
+            U("resolve", "Resolve", "+0.5% will per level", "will", 0.005f, true, 6, 25),
             U("magnet", "Magnetism", "+0.6 pickup range per level", "magnet", 0.6f, false, 5, 15),
             U("study", "Study", "+5% experience per level", "xpGain", 0.05f, true, 6, 25),
             U("trading", "Trading", "+8% gold per level", "goldGain", 0.08f, true, 6, 15),
@@ -952,8 +1160,8 @@ namespace Swarmfall
 
         public static readonly Biome[] Biomes =
         {
-            new Biome { Name = "Ashen Hollow", Music = "the-crystal-caves.wav", Sky = 0x1b1533, Fog = 0x241b44, FloorA = 0x4a3f7a, FloorB = 0x3b3166, Rim = 0x1d1838, Pillar = 0x37304f, Plinth = 0x54497c, Prop = 0x6a6280, Glow = 0xb98cff, HemiTop = 0xb7a8ff, HemiBot = 0x2a1f4a, Sun = 0xcab8ff, Sprite = 0xf2ecff },
-            new Biome { Name = "Moss Vault", Music = "jungle-on-da-remix.wav", Sky = 0x10261f, Fog = 0x173428, FloorA = 0x3f7a4c, FloorB = 0x33663f, Rim = 0x14281c, Pillar = 0x35503a, Plinth = 0x4f7a55, Prop = 0x5e6e4a, Glow = 0x9dff6a, HemiTop = 0xbfeeb0, HemiBot = 0x1a3320, Sun = 0xeaffc8, Sprite = 0xf4fff0 },
+            new Biome { Name = "Crystal Caves", Music = "the-crystal-caves.wav", Sky = 0x101529, Fog = 0x19253c, FloorA = 0x424b67, FloorB = 0x353c58, Rim = 0x222940, Pillar = 0x3b4460, Plinth = 0x565b7b, Prop = 0x747aa0, Glow = 0x98dfff, HemiTop = 0xa5cef2, HemiBot = 0x282b4b, Sun = 0xc6daff, Sprite = 0xeff5ff },
+            new Biome { Name = "Moss Vault", Music = "jungle-on-da-remix.wav", Sky = 0x091a1b, Fog = 0x102727, FloorA = 0x514638, FloorB = 0x3c4031, Rim = 0x142823, Pillar = 0x41483c, Plinth = 0x505747, Prop = 0x555448, Glow = 0x89b5a2, HemiTop = 0xa4c3be, HemiBot = 0x202d2a, Sun = 0xb9d0ce, Sprite = 0xe4f2ed },
             new Biome { Name = "Drowned Steps", Music = "drowned-steps.wav", Sky = 0x0d2233, Fog = 0x133147, FloorA = 0x2f6d8c, FloorB = 0x275c78, Rim = 0x0f2636, Pillar = 0x2a4c60, Plinth = 0x3f7a94, Prop = 0x4b6c7c, Glow = 0x5ae7ff, HemiTop = 0xa8e4ff, HemiBot = 0x133247, Sun = 0xd2f2ff, Sprite = 0xeef9ff },
             new Biome { Name = "Cinder Gate", Music = "badlands-trompin.wav", Sky = 0x2a120f, Fog = 0x3a1a14, FloorA = 0x8a4a33, FloorB = 0x743c2a, Rim = 0x2a1410, Pillar = 0x58342a, Plinth = 0x8c5a3e, Prop = 0x6e4b3c, Glow = 0xffa53b, HemiTop = 0xffc9a0, HemiBot = 0x3a1a10, Sun = 0xffe0b8, Sprite = 0xfff4ea },
         };

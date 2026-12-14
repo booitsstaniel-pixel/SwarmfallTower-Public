@@ -440,10 +440,10 @@ namespace Swarmfall
                 if (Hover[i] > 0)
                 {
                     float r = M.Hypot(nextX, nextZ);
-                    if (r > Terrain.ArenaRadius)
+                    if (r > terrain.PlayableRadius)
                     {
-                        nextX *= Terrain.ArenaRadius / r;
-                        nextZ *= Terrain.ArenaRadius / r;
+                        nextX *= terrain.PlayableRadius / r;
+                        nextZ *= terrain.PlayableRadius / r;
                     }
                     X[i] = nextX;
                     Z[i] = nextZ;

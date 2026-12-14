@@ -140,6 +140,12 @@ namespace Swarmfall
             TerrainVersion++;
         }
 
+        public void StartInBiome(Partner partner,int biome)
+        {
+            biomeOffset=(int)M.Clamp(biome,0,Data.Biomes.Length-1);
+            Start(partner);
+        }
+
         public void Start(Partner partner)
         {
             // A new run replaces any run left to continue.
@@ -161,6 +167,7 @@ namespace Swarmfall
             LoadZone(1);
             State = GameState.Play;
             WantsMouseLook = true;
+            Hud.Toast(partner.Name + " is " + Player.Temper.Name + " this run: " + Player.Temper.Effect);
         }
 
         // ---- Saved runs (RunSave.cs) ----
@@ -620,8 +627,42 @@ namespace Swarmfall
                 PendingLevels--;
                 return;
             }
+            int level = Player.Level - PendingLevels + 1;
+            int mode = Settings.LevelUps;
+            if (mode >= 3 || (mode >= 1 && level > Data.StatLevel))
+            {
+                PendingLevels--;
+                if (mode == 2 || mode == 4)
+                {
+                    Money += SkipGold;
+                    Hud.Toast("Level " + level + ": +" + SkipGold + " gold");
+                    return;
+                }
+                Card pick = AutoPick(cards);
+                if (pick != null)
+                {
+                    pick.Run();
+                    Hud.Toast("Level " + level + ": " + pick.Title + " (" + pick.Tag + ")");
+                }
+                return;
+            }
             OpenChoice(new Choice { Title = "Level " + (Player.Level - PendingLevels + 1), Sub = "Choose one", Cards = cards, Tools = true });
             PendingLevels--;
+        }
+
+        // The Options setting's automatic pick: a favourite new move first, then an upgrade to a move it has, then
+        // whatever comes first.
+        static Card AutoPick(List<Card> cards)
+        {
+            Card best = null;
+            int bestScore = -1;
+            foreach (Card c in cards)
+            {
+                if (c.Disabled) continue;
+                int score = c.Key.StartsWith("new:") && c.Tag.Contains("Favourite") ? 2 : c.Key.StartsWith("level:") ? 1 : 0;
+                if (score > bestScore) { best = c; bestScore = score; }
+            }
+            return best;
         }
 
         // Level-up tools: limited uses per run of Refresh, Skip and Banish.

@@ -475,7 +475,7 @@ namespace Swarmfall
         {
             float cx = w / 2, top = TitleButtonsTop - 40;
             bool display = Platform.SetDisplay != null;
-            float ph = 120 + RowH * (display ? 5 : 3);
+            float ph = 120 + RowH * (display ? 6 : 4);
             float px = cx - OptionsW / 2;
             Rect(px, top, OptionsW, ph, Panel, 0.97f);
             Border(px, top, OptionsW, ph, 2, Line);
@@ -487,6 +487,14 @@ namespace Swarmfall
             if (Slider("Music", Settings.MusicLevel, px, y, out v)) Settings.MusicLevel = v;
             y += RowH;
             if (Slider("Sound effects", Settings.EffectsLevel, px, y, out v)) { Settings.EffectsLevel = v; run.Audio.Coin(); }
+            y += RowH;
+            Label(small, "Level-ups", px + 30, y + 12, TextCol);
+            if (Button(Settings.LevelUpNames[Settings.LevelUps], px + 210, y + 4, SliderW, 36, Settings.LevelUps != 0))
+            {
+                Settings.LevelUps = (Settings.LevelUps + 1) % Settings.LevelUpNames.Length;
+                run.Audio.Coin();
+                Settings.Save();
+            }
             y += RowH;
             if (display) DrawDisplayRows(px, ref y);
             if (Button("Back", cx - 90, top + ph - 58, 180, 46, true)) { run.Audio.Coin(); Back(); }
@@ -667,7 +675,7 @@ namespace Swarmfall
             if (owned)
             {
                 float used = Wrapped(small, p.Blurb, tx, y + 68, tw, TextCol);
-                string line = "HP " + (int)p.MaxHp + " · Might " + (int)p.Might + " · Focus " + (int)p.Focus + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)");
+                string line = "HP " + (int)p.MaxHp + " · Might " + (int)p.Might + " · Focus " + (int)p.Focus + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)") + " · " + Data.GrowthText(p);
                 if (p.Luck > 0 || p.GoldGain > 0) line += " · Luck +" + p.Luck + " and gold +" + Math.Round(p.GoldGain * 100) + "%, rising every level";
                 float more = Wrapped(small, line, tx, y + 72 + used, tw, Muted);
                 if (p.Forms != null) Label(small, "Can change form from Lv " + p.FormLevel, tx, y + 76 + used + more, Gold, 0, 1);
@@ -797,7 +805,7 @@ namespace Swarmfall
             Label(small, p.Role.ToUpper() + " · " + p.TypeLine(), x + StarterW / 2, y, tone, 1, 0);
             y += 30;
             y += Wrapped(small, p.Blurb, tx, y, tw, TextCol) + 8;
-            y += Wrapped(small, "HP " + (int)p.MaxHp + " · Might " + (int)p.Might + " · Focus " + (int)p.Focus + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)"), tx, y, tw, Muted) + 8;
+            y += Wrapped(small, "HP " + (int)p.MaxHp + " · Might " + (int)p.Might + " · Focus " + (int)p.Focus + " · Armor " + (int)p.Armor + " · Will " + (int)p.Will + " · Starts with " + Data.Move(p.Move).Name + (Data.Move(p.Move).Special ? " (special)" : " (physical)") + " · " + Data.GrowthText(p), tx, y, tw, Muted) + 8;
             var names = new List<string>();
             foreach (Stage st in p.Stages()) names.Add(st.Name);
             Wrapped(small, "Evolves: " + string.Join(", then ", names.ToArray()), tx, y, tw, Gold);
@@ -1222,7 +1230,9 @@ namespace Swarmfall
             Label(large, "Paused", cx, y, TextCol, 1, 3);
             y += large.LineHeight + 4;
             string heat = run.Heat > 0 ? " · Difficulty +" + Math.Round(run.Heat * 100) + "%" : "";
-            Label(small, "Lv " + p.Level + " · Might " + Math.Round(s.Might) + " · Focus " + Math.Round(s.Focus) + " · Armor " + Math.Round(s.Armor) + " · Will " + Math.Round(s.Will) + " · Attack speed x" + s.Haste.ToString("0.00") + " · Area x" + s.Area.ToString("0.00") + " · Crit " + Math.Round(s.Crit * 100) + "%" + heat, cx, y, TextCol, 1);
+            Label(small, "Lv " + p.Level + " · Might " + Math.Round(s.Might) + " · Focus " + Math.Round(s.Focus) + " · Armor " + Math.Round(s.Armor) + " · Will " + Math.Round(s.Will) + " · Move speed x" + (s.Speed / Data.BaseSpeed).ToString("0.00") + " · Attack speed x" + s.Haste.ToString("0.00") + " · Area x" + s.Area.ToString("0.00") + " · Crit " + Math.Round(s.Crit * 100) + "%" + heat, cx, y, TextCol, 1);
+            y += small.LineHeight + 4;
+            Label(small, "Temperament: " + p.Temper.Name + " (" + p.Temper.Effect + ") · " + p.Stage.Name + " grows " + Data.LeanText(p.Lean()), cx, y, Muted, 1);
             y += small.LineHeight + 22;
 
             var moves = new List<string>();

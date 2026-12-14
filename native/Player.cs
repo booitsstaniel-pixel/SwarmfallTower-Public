@@ -179,10 +179,14 @@ namespace Swarmfall
             Stats.GoldGain += partner.GoldGain;
             Hp = Stats.MaxHp;
             Moves.Add(new Move(partner.Move, Data.Move(partner.Move)));
+            // Each run rolls a temperament (user, 2026-12-11).
+            Temper = RollTemperaments ? M.Pick(Data.Temperaments) : Data.Temperaments[0];
+            if (Temper.Up != null)
+            {
+                AddStat(Temper.Up, true, Data.TemperUp);
+                AddStat(Temper.Down, true, -Data.TemperDown);
+            }
             ApplyUpgrades();
-            startMight = Stats.Might;
-            startFocus = Stats.Focus;
-            startArmor = Stats.Armor;
         }
 
         // Lab upgrades take effect at the start of each run.
@@ -334,6 +338,7 @@ namespace Swarmfall
             w.Put("jump-bank", JumpBank);
             w.Put("tools", Refreshes, Skips, Banishes);
             w.Put("haze", mercuricHazeLearned);
+            w.Put("temper", Temper.Id);
             if (evolutionOffered != null) w.Put("evolution-offered", evolutionOffered.Replace(' ', '_'));
             if (consumeOffered != null) w.Put("consume-offered", consumeOffered.Replace(' ', '_'));
             foreach (string name in Stats.Names) w.Put("stat", name, Stats.Get(name));
@@ -374,6 +379,8 @@ namespace Swarmfall
             Skips = (int)SaveReader.Num(tools[1]);
             Banishes = (int)SaveReader.Num(tools[2]);
             mercuricHazeLearned = r.B("haze");
+            // Runs saved before temperaments (2026-12-11) continue as Even.
+            Temper = r.Has("temper") ? Data.Temper(r.S("temper")) : Data.Temperaments[0];
             evolutionOffered = r.Has("evolution-offered") ? r.S("evolution-offered").Replace('_', ' ') : null;
             consumeOffered = r.Has("consume-offered") ? r.S("consume-offered").Replace('_', ' ') : null;
             foreach (string[] a in r.All("stat")) Stats.Set(a[0], SaveReader.Num(a[1]));
@@ -441,7 +448,7 @@ namespace Swarmfall
         // A creature with forms changes into one picked from its moves instead of following a fixed line.
         public bool NeedsForm { get { return Partner.Forms != null && Partner.Forms[0].Consumes == null && StageIndex == 0 && Level >= Partner.FormLevel; } }
 
-        float startMight, startFocus, startArmor;
+        public Temperament Temper = Data.Temperaments[0];
         string consumeOffered;
 
         // Elite Ramhorns and Shuma'kos beaten this run that a Bachi creature can still eat, by enemy ID.
@@ -507,20 +514,107 @@ namespace Swarmfall
             if (StageIndex == 0 && Partner.Forms != null) TakeForm(stage);
             else Evolve();
         }
-        // How much a branch's stat has grown this run, in level-up picks: Power Band (+1.2% Might), Focus Gem
-        // (+1.2% Focus) or Plate Shell (+0.8% Armor) is one.
-        float Growth(string stat)
+        // The stats this stage leans towards as it levels: [lead, second], or none for an even lean (Data.Leans).
+        public string[] Lean()
+        {
+            string[] lean;
+            for (int k = StageIndex; k >= 0; k--) if (Data.Leans.TryGetValue(Stages[k].Id, out lean)) return lean;
+            return Data.DefaultLean(Partner);
+        }
+
+        // The self-test turns this off so its runs start from base stats, and sets temperaments itself.
+        public static bool RollTemperaments = true;
+
+        // Swaps the temperament, undoing the old one's effect on the stats.
+        public void SetTemper(Temperament t)
+        {
+            foreach (string stat in Data.LeanStats)
+            {
+                float k = TemperMult(t, stat) / TemperMult(Temper, stat);
+                if (k != 1) AddStat(stat, true, k - 1);
+            }
+            Temper = t;
+        }
+
+        static float TemperMult(Temperament t, string stat) { return stat == t.Up ? 1 + Data.TemperUp : stat == t.Down ? 1 - Data.TemperDown : 1; }
+
+        // How much one level grows this stat, before the temperament.
+        public static float LeanGrowth(string[] lean, string stat)
+        {
+            if (lean.Length == 0) return Array.IndexOf(Data.LeanStats, stat) >= 0 ? Data.EvenGrowth : 0;
+            int at = Array.IndexOf(lean, stat);
+            if (at < 0) return 0;
+            float budget = Data.LeadGrowth + Data.SecondGrowth;
+            if (lean.Length == 1) return budget;
+            // Two stats: 2/3 and 1/3 (LeadGrowth, SecondGrowth). Three: 40%, 40% and 20%.
+            if (lean.Length == 3) return budget * (at < 2 ? 0.4f : 0.2f);
+            return budget * (at == 0 ? 2 : 1) / 3;
+        }
+
+        float BaseStat(string stat)
         {
             switch (stat)
             {
-                case "might": return (Stats.Might / startMight - 1) / 0.012f;
-                case "focus": return (Stats.Focus / startFocus - 1) / 0.012f;
-                case "armor": return (Stats.Armor / startArmor - 1) / 0.008f;
-                default: throw new ArgumentException(stat);
+                case "might": return Partner.Might;
+                case "focus": return Partner.Focus;
+                case "armor": return Partner.Armor;
+                case "will": return Partner.Will;
+                case "speed": return Data.BaseSpeed;
+                default: return Partner.MaxHp;
             }
         }
 
-        // The branch whose stat grew most since the run started (the stats use different units). A tie is random.
+        // Growth per level along the lean, plus the temperament's push (user, 2026-12-11): a share of the line's base
+        // stat each level, up to level GrowthLevels.
+        void GrowLevel()
+        {
+            if (Level > Data.GrowthLevels) return;
+            string[] lean = Lean();
+            // Paths with level-100 values close the gap a step each level (Data.Level100, Data.CatchUp).
+            float[] up = CatchUp();
+            foreach (string stat in Data.GrowthStats)
+            {
+                int at = Array.IndexOf(Data.LeanStats, stat);
+                float gain = BaseStat(stat) * LeanGrowth(lean, stat) + (up != null && at >= 0 ? up[at + 1] : 0);
+                if (stat == Temper.Up) gain += BaseStat(stat) * Data.TemperGrowth;
+                if (stat == Temper.Down) gain -= BaseStat(stat) * Data.TemperGrowth;
+                if (gain != 0) AddStat(stat, false, gain);
+            }
+            float hp = BaseStat("maxHp") * Data.HpGrowth + (up != null ? up[0] : 0);
+            AddStat("maxHp", false, hp);
+            Hp = M.Min(Stats.MaxHp, Hp + hp);
+        }
+
+        // The catch-up for this creature's path. Before Quilven picks a form, the average over its forms.
+        float[] CatchUp()
+        {
+            if (Partner.Forms == null || Stages.Length > 1)
+            {
+                var path = new Stage[Stages.Length - 1];
+                Array.Copy(Stages, 1, path, 0, path.Length);
+                return Data.CatchUp(Partner, path);
+            }
+            float[] sum = null;
+            int n = 0;
+            foreach (Stage f in Partner.Forms)
+            {
+                var path = new List<Stage> { f };
+                path.AddRange(f.Next);
+                float[] up = Data.CatchUp(Partner, path.ToArray());
+                if (up == null) continue;
+                if (sum == null) sum = new float[5];
+                for (int i = 0; i < 5; i++) sum[i] += up[i];
+                n++;
+            }
+            if (sum != null) for (int i = 0; i < 5; i++) sum[i] /= n;
+            return sum;
+        }
+
+        // Guwug's branch follows its actual Might, Focus and Armor (user, 2026-12-11): its base stats are even, so
+        // everything that changes them counts (vitamins, items, allies, lab upgrades, the temperament). The highest
+        // wins; a tie is random.
+        float Growth(string stat) { return Stats.Get(stat); }
+
         Stage PickBranch()
         {
             float best = float.MinValue;
@@ -573,7 +667,7 @@ namespace Swarmfall
             {
                 Stage chosen = option;
                 string cost = chosen.Consumes != null ? " Eats " + Data.WildDef(chosen.Consumes).Name + "." : chosen.GoldCost > 0 ? " Costs " + chosen.GoldCost.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " gold." : "";
-                cards.Add(new Card { Key = "evolve:" + chosen.Id, Title = chosen.Name, Tag = "Evolve" + cost, Color = Data.ElemColor(chosen.AddElem ?? chosen.Elem ?? Elem), Desc = chosen.Gain + (chosen.GoldCost > 0 ? "" : cost), Run = () => {
+                cards.Add(new Card { Key = "evolve:" + chosen.Id, Title = chosen.Name, Tag = "Evolve" + cost, Color = Data.ElemColor(chosen.AddElem ?? chosen.Elem ?? Elem), Desc = chosen.Gain + (chosen.GoldCost > 0 ? "" : cost) + GrowsAs(chosen), Run = () => {
                     if (!EvolutionOptions().Contains(chosen)) return;
                     if (chosen.Consumes != null) Consume(chosen);
                     else if (StageIndex == 0 && Partner.Forms != null) TakeForm(chosen);
@@ -581,6 +675,14 @@ namespace Swarmfall
                 } });
             }
             return new Choice { Title = Stage.Name + " can evolve", Sub = Partner.Id == "slime-basic" && StageIndex == 0 && !mercuricHazeLearned ? "Stay Quilven until level 50 to learn Mercuric Haze. You can evolve later from Pause." : "Choose an eligible evolution, or stay unchanged. Reopen from Pause at any time.", CloseLabel = options[0].Consumes != null ? "Not now" : "Stay " + Stage.Name, Cards = cards };
+        }
+
+        // " Then grows Might most, then Armor and Speed." when the stage changes how it grows.
+        string GrowsAs(Stage next)
+        {
+            string[] lean;
+            if (!Data.Leans.TryGetValue(next.Id, out lean) || string.Join(",", lean) == string.Join(",", Lean())) return "";
+            return " Then grows " + Data.LeanText(lean) + ".";
         }
 
         // The form follows the type that appears most among your current moves (user, 2026-11-09). A tie is
@@ -701,6 +803,7 @@ namespace Swarmfall
                 Xp -= XpNext;
                 Level++;
                 XpNext = XpForLevel(Level);
+                GrowLevel();
                 // The Porkcelin line grows luckier and richer every level.
                 if (Partner.LuckPerLevel > 0) AddStat("luck", false, Partner.LuckPerLevel);
                 if (Partner.GoldPerLevel > 0) AddStat("goldGain", false, Partner.GoldPerLevel);
@@ -781,6 +884,7 @@ namespace Swarmfall
             Vfx vfx = run.Vfx;
             IGameAudio audio = run.Audio;
             Stats s = Stats;
+            bool onIce = Grounded && terrain.OnIce(X,Z);
             float yaw = run.CamYaw;
             float rightX = M.Cos(yaw), rightZ = -M.Sin(yaw);
             float fwdX = -M.Sin(yaw), fwdZ = -M.Cos(yaw);
@@ -841,16 +945,17 @@ namespace Swarmfall
             if (SlideT > 0)
             {
                 SlideT -= dt;
-                float drag = M.Exp(-dt * 2.2f);
+                float drag = M.Exp(-dt * (onIce ? 0.35f : 2.2f));
                 Vx *= drag;
                 Vz *= drag;
                 if (M.Rand() < 0.5f) vfx.Dust(X, Y, Z, 0xe8d8c0, 1, 1.5f);
             }
             else if (Grounded)
             {
-                float k = 1 - M.Exp(-dt * 14);
-                Vx += (moveX * s.Speed - Vx) * k;
-                Vz += (moveZ * s.Speed - Vz) * k;
+                float k = 1 - M.Exp(-dt * (onIce ? 1.5f : 14));
+                float targetSpeed = s.Speed * (onIce ? 1.65f : 1);
+                Vx += (moveX * targetSpeed - Vx) * k;
+                Vz += (moveZ * targetSpeed - Vz) * k;
             }
             else if (!Diving)
             {
@@ -911,8 +1016,9 @@ namespace Swarmfall
             float decay = M.Exp(-dt * 7);
             Kx *= decay;
             Kz *= decay;
-            X += (Vx + Kx) * dt + CrowdX;
-            Z += (Vz + Kz) * dt + CrowdZ;
+            float terrainSpeed = Grounded ? terrain.GroundSpeed(X, Z) : 1;
+            X += (Vx * terrainSpeed + Kx) * dt + CrowdX;
+            Z += (Vz * terrainSpeed + Kz) * dt + CrowdZ;
             CrowdX = CrowdZ = 0;
             Y += Vy * dt;
             Apex = M.Max(Apex, Y);
