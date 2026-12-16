@@ -91,8 +91,18 @@ namespace Swarmfall
                 Gl.TexCoord(0,0);Gl.Vertex(0,40,0);Gl.TexCoord(ax/18,az/18);Gl.Vertex(ax,CaveRoof(ax,az),az);Gl.TexCoord(bx/18,bz/18);Gl.Vertex(bx,CaveRoof(bx,bz),bz);
             }
             Gl.End();Gl.Disable(Gl.TEXTURE_2D);Gl.Begin(Gl.TRIANGLES);
+            if(t.LayoutVersion>0)foreach(LayoutPath path in t.Paths)
+            {
+                float dx=path.Bx-path.Ax,dz=path.Bz-path.Az,len=M.Hypot(dx,dz),nx=-dz/M.Max(1,len),nz=dx/M.Max(1,len);
+                for(float d=2;d<len-2;d+=2)
+                {
+                    float x=path.Ax+dx*d/len,z=path.Az+dz*d/len,y=t.HeightAt(x,z)+0.12f;
+                    SetColor(new Col(0x45424b));
+                    MossQuad(x+nx*1.7f,y,z+nz*1.7f,x-nx*1.7f,y,z-nz*1.7f,x-nx*1.7f+dx/len*0.25f,y,z-nz*1.7f+dz/len*0.25f,x+nx*1.7f+dx/len*0.25f,y,z+nz*1.7f+dz/len*0.25f,0,0);
+                }
+            }
             // Rails follow the floor and guide the eye towards the timber passage.
-            for(int j=0;j<24;j++)
+            for(int j=0;t.LayoutVersion==0 && j<24;j++)
             {
                 float z=-6-j*1.6f,y=t.HeightAt(0,z)+0.07f;
                 SetColor(new Col(0x45424b));
@@ -135,12 +145,16 @@ namespace Swarmfall
                 float s=1.2f+p.S*2;
                 CaveSprite(index%5==0?5:index%2,p.X,t.HeightAt(p.X,p.Z)-0.1f,p.Z,s,s);
             }
+            if(t.LayoutVersion>0)foreach(LayoutMark mark in t.Marks)CaveSprite(mark.Kind,mark.X,t.HeightAt(mark.X,mark.Z)-0.1f,mark.Z,mark.W,mark.H);
+            if(t.LayoutVersion==0)
+            {
             foreach(float z in new[]{-27f,-46f,-65f})
             {
                 if(!BlocksView(0,z,5)) CaveSprite(3,0,t.HeightAt(0,z)-0.2f,z,11,10);
             }
             CaveSprite(4,4,t.HeightAt(4,-24),-24,4.5f,4.5f);
             CaveSprite(4,-7,t.HeightAt(-7,-47),-47,4,4);
+            }
             for(int i=0;i<6;i++) { Gl.BindTexture(Gl.TEXTURE_2D,caveArt[i]);caveProps[i].Draw(); }
         }
     }

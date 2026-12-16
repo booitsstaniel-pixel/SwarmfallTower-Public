@@ -22,7 +22,15 @@ folder you own, such as Documents, so it can update itself.
 
 ## Android
 
-Download [Swarmfall.apk](Swarmfall.apk) (about 71 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
+Download [Swarmfall.apk](Swarmfall.apk) (about 71.3 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
+
+## Release 23
+
+New painted animation for **Bachibebi, Porkcelin, Pygpot and Boarder**, with connected snake segments, rigid pottery hops, a rear-hinged lid and a stiff four-legged boar walk with a moving belly chamber. Updated **Fusion Pedestal**, **Guardian Stone** and **portal** artwork.
+
+All four areas now have themed scenery and connected seeded layouts: **Crystal Caves**, **Moss Vault**, **Drowned Valley** (formerly Drowned Steps), and sunset-lit **Arid Mesas** (formerly Cinder Gate). Ice is slippery, quicksand slows movement, and Mesa pitfalls apply a falling penalty and return you to safe ground. Steep visible rims bound the other areas; reachable Mesa scenery pillars are solid.
+
+Includes the Release 22 growth, temperament, favourite-move and level-up option changes, plus the scrollable creature roster, charge-circle bubble fading, and Chichar/Bijiban tail repairs. Windows and Android use the same content. Existing saves remain compatible.
 
 ## Release 22
 

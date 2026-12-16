@@ -121,6 +121,11 @@ namespace Swarmfall
             Target.Clicked = true;
         }
 
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (Target != null) Target.ScrollY -= e.Delta * 0.6f;
+        }
+
         protected override void OnDeactivate(EventArgs e)
         {
             if (Target != null) Target.Clear();
@@ -211,6 +216,8 @@ namespace Swarmfall
                 Updater.JustUpdated = Array.IndexOf(args, "--updated") >= 0;
                 Updater.CleanUpAfterUpdate();
                 if (Array.IndexOf(args, "--update") >= 0) return RunUpdate(Array.IndexOf(args, "--quiet") >= 0);
+                int generationTest=Array.IndexOf(args,"--generation-test");
+                if(generationTest>=0)return SelfTest.RunGeneration(args[generationTest+1]);
                 int test = Array.IndexOf(args, "--selftest");
                 if (test >= 0) return SelfTest.Run_(args[test + 1]);
                 int balance = Array.IndexOf(args, "--balance");
@@ -271,7 +278,7 @@ namespace Swarmfall
                 window.Show();
                 window.InitGl();
                 // Test scripts get a throwaway profile, so they can never change the player's real save.
-                bool scripted = Arg(args, "--crystal-shots") != null || Arg(args, "--moss-shots") != null || Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
+                bool scripted = Arg(args,"--generation-shots") != null || Arg(args, "--portal-shots") != null || Arg(args, "--guardian-stone-shots") != null || Arg(args, "--sunset-shots") != null || Arg(args, "--fusion-pedestal-shots") != null || Arg(args, "--edge-shots") != null || Arg(args, "--valley-shots") != null || Arg(args, "--mesa-shots") != null || Arg(args, "--crystal-shots") != null || Arg(args, "--moss-shots") != null || Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
                 if (!scripted) Music.Shared.Start();
                 string savePath = Arg(args, "--save") ?? Profile.DefaultPath();
                 Profile profile = scripted ? Profile.InMemory() : Profile.Load(savePath);
@@ -313,7 +320,15 @@ namespace Swarmfall
             window.Target = run.Input;
             string shots = Arg(args, "--shots"), turnaround = Arg(args, "--turnaround"), evolution = Arg(args, "--evolution-shots");
             string modeShots = Arg(args, "--mode-shots"), starterShots = Arg(args, "--starter-shots");
-            IFrameScript script = Arg(args,"--crystal-shots") != null ? (IFrameScript)new CrystalReviewScript(run,Arg(args,"--crystal-shots"))
+            IFrameScript script = Arg(args,"--generation-shots") != null ? (IFrameScript)new GenerationReviewScript(run,Arg(args,"--generation-shots"))
+                : Arg(args,"--portal-shots") != null ? (IFrameScript)new PortalReviewScript(run,Arg(args,"--portal-shots"))
+                : Arg(args,"--guardian-stone-shots") != null ? (IFrameScript)new GuardianStoneReviewScript(run,Arg(args,"--guardian-stone-shots"))
+                : Arg(args,"--sunset-shots") != null ? (IFrameScript)new SunsetReviewScript(run,Arg(args,"--sunset-shots"))
+                : Arg(args,"--fusion-pedestal-shots") != null ? (IFrameScript)new FusionPedestalReviewScript(run,Arg(args,"--fusion-pedestal-shots"))
+                : Arg(args,"--edge-shots") != null ? (IFrameScript)new EdgeReviewScript(run,Arg(args,"--edge-shots"))
+                : Arg(args,"--valley-shots") != null ? (IFrameScript)new ValleyReviewScript(run,Arg(args,"--valley-shots"))
+                : Arg(args,"--mesa-shots") != null ? (IFrameScript)new MesaReviewScript(run,Arg(args,"--mesa-shots"))
+                : Arg(args,"--crystal-shots") != null ? (IFrameScript)new CrystalReviewScript(run,Arg(args,"--crystal-shots"))
                 : Arg(args,"--moss-shots") != null ? (IFrameScript)new MossReviewScript(run,Arg(args,"--moss-shots"))
                 : starterShots != null ? new StarterShotScript(run, starterShots)
                 : modeShots != null ? (IFrameScript)new ModeShotScript(run, modeShots)
@@ -324,6 +339,8 @@ namespace Swarmfall
             if (script == null) run.Audio.Start();
             if(script==null && Array.IndexOf(args,"--moss-vault")>=0) run.StartInBiome(PartnerArg(args),1);
             if(script==null && Array.IndexOf(args,"--crystal-caves")>=0) run.StartInBiome(PartnerArg(args),0);
+            if(script==null && Array.IndexOf(args,"--arid-mesas")>=0) run.StartInBiome(PartnerArg(args),3);
+            if(script==null && Array.IndexOf(args,"--drowned-valley")>=0)run.StartInBiome(PartnerArg(args),2);
 
 
             var clock = Stopwatch.StartNew();

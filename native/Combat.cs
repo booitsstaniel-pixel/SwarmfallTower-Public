@@ -270,6 +270,21 @@ namespace Swarmfall
 
         public void SpawnPortal(float x, float z)
         {
+            // A flying guardian can fall over a wall, deep canal or cliff.
+            // Keep the exit on nearby reachable ground rather than at that drop.
+            Terrain terrain=run.Terrain;
+            if(!terrain.ValidPlacement(x,z,4))
+            {
+                float ox=x,oz=z;bool found=false;
+                for(float radius=2;radius<=240 && !found;radius+=2)
+                for(int i=0;i<64;i++)
+                {
+                    float a=i*M.Tau/64,cx=ox+M.Cos(a)*radius,cz=oz+M.Sin(a)*radius;
+                    if(!terrain.ValidPlacement(cx,cz,4))continue;
+                    x=cx;z=cz;found=true;break;
+                }
+                if(!found){x=0;z=0;}
+            }
             HasPortal = true;
             PortalX = x;
             PortalZ = z;

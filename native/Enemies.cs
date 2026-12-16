@@ -34,7 +34,7 @@ namespace Swarmfall
         public readonly List<EnemyDef> Kinds = new List<EnemyDef>();
         readonly Dictionary<string, int> kindIndex = new Dictionary<string, int>();
 
-        public readonly float[] X, Y, Z, Hp, MaxHp, Speed, Radius, Hgt, Dmg, Atk, Flash, Anim, Kbx, Kbz, StunT, SlowT, BurnT, BurnTick, Fx, Fz, SepX, SepZ, DirX, DirZ, StateT, Xp, Hover, WetT, ReactT, Lvl;
+        public readonly float[] X, Y, Z, Hp, MaxHp, Speed, Radius, Hgt, Dmg, Atk, Flash, Anim, Kbx, Kbz, StunT, SlowT, BurnT, BurnTick, Fx, Fz, SepX, SepZ, DirX, DirZ, StateT, Xp, Hover, WetT, ReactT, Lvl, RouteX, RouteZ, RouteT, RouteMode;
         public readonly int[] Kind, Flags, State, Uid;
         public readonly bool[] Dead;
         readonly float[][] floats;
@@ -46,11 +46,11 @@ namespace Swarmfall
         {
             this.run = run;
             Capacity = capacity;
-            floats = new float[30][];
+            floats = new float[34][];
             for (int i = 0; i < floats.Length; i++) floats[i] = new float[capacity];
             X = floats[0]; Y = floats[1]; Z = floats[2]; Hp = floats[3]; MaxHp = floats[4]; Speed = floats[5]; Radius = floats[6]; Hgt = floats[7]; Dmg = floats[8];
             Atk = floats[9]; Flash = floats[10]; Anim = floats[11]; Kbx = floats[12]; Kbz = floats[13]; StunT = floats[14]; SlowT = floats[15]; BurnT = floats[16]; BurnTick = floats[17];
-            Fx = floats[18]; Fz = floats[19]; SepX = floats[20]; SepZ = floats[21]; DirX = floats[22]; DirZ = floats[23]; StateT = floats[24]; Xp = floats[25]; Hover = floats[26]; WetT = floats[27]; ReactT = floats[28]; Lvl = floats[29];
+            Fx = floats[18]; Fz = floats[19]; SepX = floats[20]; SepZ = floats[21]; DirX = floats[22]; DirZ = floats[23]; StateT = floats[24]; Xp = floats[25]; Hover = floats[26]; WetT = floats[27]; ReactT = floats[28]; Lvl = floats[29];RouteX=floats[30];RouteZ=floats[31];RouteT=floats[32];RouteMode=floats[33];
             ints = new[] { new int[capacity], new int[capacity], new int[capacity], new int[capacity] };
             Kind = ints[0]; Flags = ints[1]; State = ints[2]; Uid = ints[3];
             Dead = new bool[capacity];
@@ -106,11 +106,17 @@ namespace Swarmfall
             Fx[i] = 0;
             Fz[i] = 1;
             SepX[i] = SepZ[i] = 0;
-            DirX[i] = DirZ[i] = 0;
+            DirX[i] = DirZ[i] = 0;RouteT[i]=RouteMode[i]=0;
             State[i] = 0;
             StateT[i] = 0;
             Xp[i] = def.Xp * (elite ? 5 : 1);
             Hover[i] = (flags & Flag.Flying) != 0 ? 1.6f : 0;
+            if(run.Terrain.LayoutVersion>0 && !run.Terrain.IsMesa && Hover[i]<=0){run.Terrain.PushOut(ref X[i],ref Z[i],Radius[i]);Y[i]=run.Terrain.HeightAt(X[i],Z[i]);}
+            if(run.Terrain.IsMesa)
+            {
+                if(Hover[i]<=0)run.Terrain.PushOut(ref X[i],ref Z[i],Radius[i]);
+                Y[i]=Hover[i]>0?Terrain.MesaTop(X[i],Z[i])+Hover[i]:run.Terrain.HeightAt(X[i],Z[i]);
+            }
             Kind[i] = k;
             Flags[i] = flags;
             Uid[i] = nextUid++;
@@ -418,6 +424,21 @@ namespace Swarmfall
                 }
 
                 // Separation runs on alternate frames per enemy; the last result carries over in between.
+                if((terrain.IsMesa || terrain.LayoutVersion>0) && Hover[i]<=0 && StunT[i]<=0)
+                {
+                    RouteT[i]-=dt;
+                    if(RouteT[i]<=0)
+                    {
+                        float wx,wz;RouteMode[i]=terrain.MesaRoute(X[i],Z[i],px,pz,out wx,out wz)?1:0;
+                        RouteX[i]=wx;RouteZ[i]=wz;RouteT[i]=0.18f+(i%5)*0.02f;
+                    }
+                    if(RouteMode[i]>0)
+                    {
+                        float dxw=RouteX[i]-X[i],dzw=RouteZ[i]-Z[i],len=M.Max(0.01f,M.Hypot(dxw,dzw));
+                        if(len<0.7f)RouteT[i]=0;
+                        vx=dxw/len*speed;vz=dzw/len*speed;
+                    }
+                }
                 if ((i + frame) % 2 == 0) Separate(i);
                 vx += SepX[i];
                 vz += SepZ[i];
@@ -447,11 +468,12 @@ namespace Swarmfall
                     }
                     X[i] = nextX;
                     Z[i] = nextZ;
-                    Y[i] = terrain.HeightAt(nextX, nextZ) + Hover[i] + M.Sin(Anim[i]) * 0.2f;
+                    Y[i] = (terrain.IsMesa ? Terrain.MesaTop(nextX,nextZ) : terrain.HeightAt(nextX, nextZ)) + Hover[i] + M.Sin(Anim[i]) * 0.2f;
                 }
                 else
                 {
-                    terrain.PushOut(ref nextX, ref nextZ, Radius[i]);
+                    terrain.ResolveRimMotion(X[i],Z[i],ref nextX,ref nextZ,Y[i],Radius[i],true,dt);
+                    terrain.PushOut(ref nextX, ref nextZ, Radius[i],Y[i]);
                     X[i] = nextX;
                     Z[i] = nextZ;
                     Y[i] = terrain.HeightAt(nextX, nextZ);

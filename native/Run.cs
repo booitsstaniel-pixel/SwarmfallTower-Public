@@ -178,6 +178,8 @@ namespace Swarmfall
             w.Put("difficulty", DifficultyIndex);
             w.Put("zone", Zone);
             w.Put("biome", biomeOffset);
+            w.Put("layout-seed",Terrain.Seed);
+            w.Put("layout-version",Terrain.LayoutVersion);
             w.Put("time", Time);
             w.Put("heat", Heat);
             w.Put("loot", LootMult);
@@ -226,7 +228,16 @@ namespace Swarmfall
             int zone = (int)M.Clamp(r.I("zone"), 1, Mode == GameMode.Survival ? 1 : Data.ZoneCount);
             // Left after the guardian fell (portal open): carry on in the next zone.
             bool next = Mode == GameMode.Classic && r.I("phase") == (int)Phase.Swarm && zone < Data.ZoneCount;
-            LoadZone(next ? zone + 1 : zone);
+            if(next)LoadZone(zone+1);
+            else if(r.Has("layout-seed"))
+            {
+                uint savedSeed;
+                if(!uint.TryParse(r.S("layout-seed"),out savedSeed))throw new FormatException("The saved layout seed is invalid.");
+                int version=r.Has("layout-version")?r.I("layout-version"):1;
+                if(version<0||version>1)throw new FormatException("This saved layout needs a newer game version.");
+                LoadZone(zone,savedSeed,version);
+            }
+            else LoadZone(zone,(uint)(100+zone*37+biomeOffset*13),0);
             if (!next)
             {
                 Director.ReadSave(r);
@@ -248,11 +259,16 @@ namespace Swarmfall
 
         public void LoadZone(int n)
         {
+            uint seed;
+            do { seed=BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(),0); } while(Terrain!=null && seed==Terrain.Seed);
+            LoadZone(n,seed,1);
+        }
+        public void LoadZone(int n,uint seed,int layoutVersion=1)
+        {
             Zone = n;
             Biome biome = Data.Biomes[(n - 1 + biomeOffset) % Data.Biomes.Length];
             Music.Shared.Play(biome.Music);
-            uint seed = (uint)(100 + n * 37 + biomeOffset * 13);
-            Terrain = new Terrain(seed, biome);
+            Terrain = new Terrain(seed, biome,layoutVersion);
             TerrainVersion++;
             Enemies.Clear();
             Projectiles.Clear();
@@ -271,6 +287,7 @@ namespace Swarmfall
             p.Y = Terrain.HeightAt(0, 0);
             p.Vx = p.Vy = p.Vz = 0;
             p.Apex = p.Y;
+            p.ResetMesaAnchor();
             p.Diving = false;
             CamTx = p.X;
             CamTy = p.Y;

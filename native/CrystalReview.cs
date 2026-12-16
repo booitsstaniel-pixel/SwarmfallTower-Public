@@ -18,9 +18,9 @@ namespace Swarmfall
                 if(!t.IsCrystal || t.OnIce(0,0) || t.Ice.Count<1) throw new Exception("Crystal Caves setup regression");
                 run.Enemies.Clear();run.Encounters.Items.Clear();run.Hud.Hidden=true;run.State=GameState.Choice;
                 run.CamYaw=0;run.CamPitch=0.5f;
-                float rockAcceleration=Probe(0,0,0,true,true,60),iceAcceleration=Probe(10,-11,0,true,true,60);
-                float rockGlide=Probe(0,0,8,true,false,20),iceGlide=Probe(10,-11,8,true,false,20);
-                float dryAir=Probe(0,0,8,false,true,1),iceAir=Probe(10,-11,8,false,true,1);
+                float rockAcceleration=Probe(0,0,0,true,true,60),iceAcceleration=Probe(t.Ice[0].X,t.Ice[0].Z,0,true,true,60);
+                float rockGlide=Probe(0,0,8,true,false,20),iceGlide=Probe(t.Ice[0].X,t.Ice[0].Z,8,true,false,20);
+                float dryAir=Probe(0,0,8,false,true,1),iceAir=Probe(t.Ice[0].X,t.Ice[0].Z,8,false,true,1);
                 float recovery=Probe(0,0,13.2f,true,false,20);
                 if(iceAcceleration<rockAcceleration*1.2f || iceGlide<rockGlide*4 || Math.Abs(dryAir-iceAir)>0.001f || recovery>0.2f)
                     throw new Exception("Ice traction/momentum/air regression");

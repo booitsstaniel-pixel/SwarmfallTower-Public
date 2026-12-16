@@ -118,6 +118,12 @@ namespace Swarmfall
         readonly Batch podSprites = new Batch(64), podGhosts = new Batch(64);
         readonly uint merchantTexture;
         readonly Batch merchantSprites = new Batch(64), merchantGhosts = new Batch(64);
+        readonly uint fusionTexture;
+        readonly Batch fusionSprites = new Batch(64), fusionGhosts = new Batch(64);
+        readonly uint guardianTexture,guardianRuneTexture;
+        readonly Batch guardianSprites=new Batch(64),guardianGhosts=new Batch(64),guardianRuneGlow=new Batch(64);
+        readonly uint portalTexture,portalGlowTexture;
+        readonly Batch portalRifts=new Batch(16),portalRiftGlow=new Batch(16);
         readonly uint chargeTexture;
         readonly Batch chargeStones = new Batch(64), chargeBubble = new Batch(2400);
         readonly uint chargeMarkerTexture, chargeGlowTexture;
@@ -158,6 +164,11 @@ namespace Swarmfall
             digTexture = LoadPropTexture("digSiteDetail");
             podTexture = LoadPropTexture("podDetail");
             merchantTexture = LoadPropTexture("boarderMerchantDetail");
+            fusionTexture = LoadPropTexture("fusionPedestalDetail",false,true);
+            guardianTexture=LoadPropTexture("guardianStoneDetail",false,true);
+            guardianRuneTexture=LoadPropTexture("guardianStoneDetail",false,true,true);
+            portalTexture=LoadPropTexture("portalRiftDetail",false,true);
+            portalGlowTexture=LoadPropTexture("portalRiftDetail",false,true,true);
             chargeTexture = LoadPropTexture("chargeCircleDetail");
             chargeMarkerTexture = LoadPropTexture("chargeMarkerDetail");
             chargeGlowTexture = LoadPropTexture("chargeCircleDetail", true);
@@ -173,7 +184,7 @@ namespace Swarmfall
             for (int i = 0; i < enemyFrames.Length; i++) { enemyFrames[i] = a.Frame(run.Enemies.Kinds[i].Id); enemyDrawScale[i] = DrawScale(run.Enemies.Kinds[i].Id); }
         }
 
-        static uint LoadPropTexture(string id, bool goldOnly = false, bool smooth = false)
+        static uint LoadPropTexture(string id, bool goldOnly = false, bool smooth = false, bool violetOnly = false)
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "icons", id + ".png");
             using (Stream data = File.Exists(path) ? File.OpenRead(path) : Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/" + id + ".png"))
@@ -188,6 +199,7 @@ namespace Swarmfall
                         int r = Pixels.R(c), g = Pixels.G(c), b = Pixels.B(c);
                         rgba[i] = (byte)r; rgba[i + 1] = (byte)g; rgba[i + 2] = (byte)b; rgba[i + 3] = (byte)Pixels.A(c);
                         if (goldOnly && !(r > g * 1.1f && g > b * 1.35f)) rgba[i + 3] = 0;
+                        if(violetOnly && !(r>g*1.2f && b>g*1.18f && b>100))rgba[i+3]=0;
                     }
                     return UploadTexture(rgba, image.Width, image.Height, smooth ? Gl.LINEAR : Gl.NEAREST, Gl.CLAMP);
                 }
@@ -218,8 +230,10 @@ namespace Swarmfall
         {
             ReleaseMossTextures();
             ReleaseCrystalTextures();
+            ReleaseMesaTextures();
+            ReleaseValleyTextures();
             for (int i = 0; i < atlasTextures.Length; i++) Gl.DeleteTextures(1, ref atlasTextures[i]);
-            uint[] props = { greedTexture, digTexture, podTexture, merchantTexture, chargeTexture, chargeMarkerTexture, chargeGlowTexture };
+            uint[] props = { greedTexture, digTexture, podTexture, merchantTexture, fusionTexture, guardianTexture, guardianRuneTexture, portalTexture, portalGlowTexture, chargeTexture, chargeMarkerTexture, chargeGlowTexture };
             for (int i = 0; i < props.Length; i++) if (props[i] != 0) Gl.DeleteTextures(1, ref props[i]);
             if (groundList != 0)
             {
@@ -272,9 +286,13 @@ namespace Swarmfall
             }
             ReleaseMossTextures();
             ReleaseCrystalTextures();
+            ReleaseMesaTextures();
+            ReleaseValleyTextures();
             if(t.IsMoss) { mossWall=LoadWorldTexture("mossWall"); mossSand=LoadWorldTexture("mossSand"); LoadMossPlants(); }
             if(t.IsCrystal) LoadCrystalTextures();
-            tileTexture = t.IsMoss ? LoadWorldTexture("mossGround") : t.IsCrystal ? LoadWorldTexture("caveGround") : UploadTexture(FloorTile(b), 128, 128, Gl.NEAREST, Gl.REPEAT);
+            if(t.IsMesa) LoadMesaTextures();
+            if(t.IsValley)LoadValleyTextures();
+            tileTexture = t.IsMoss ? LoadWorldTexture("mossGround") : t.IsCrystal ? LoadWorldTexture("caveGround") : t.IsMesa ? LoadWorldTexture("mesaGround") : t.IsValley ? LoadWorldTexture("valleyGround") : UploadTexture(FloorTile(b), 128, 128, Gl.NEAREST, Gl.REPEAT);
 
             groundList = Gl.GenLists(1);
             Gl.NewList(groundList, Gl.COMPILE);
@@ -282,7 +300,8 @@ namespace Swarmfall
             Col rim = new Col(b.Rim);
             const float repeat = 32;
             int n = Terrain.GridSize;
-            for (int z = 0; z < n - 1; z++)
+            if(t.IsMesa) MesaGround(t);
+            else for (int z = 0; z < n - 1; z++)
             {
                 for (int x = 0; x < n - 1; x++)
                 {
@@ -300,6 +319,8 @@ namespace Swarmfall
             Gl.Begin(Gl.TRIANGLES);
             if (t.IsMoss) MossSolids(t);
             else if(t.IsCrystal) CrystalSolids(t);
+            else if(t.IsMesa) MesaSolids(t);
+            else if(t.IsValley)ValleySolids(t);
             else
             {
                 foreach (Collider o in t.Colliders) Column(o, o.Tall ? b.Pillar : b.Plinth, b);
@@ -309,9 +330,11 @@ namespace Swarmfall
             Gl.EndList();
 
             spriteLight = new Col(b.Sprite);
+            if(t.IsValley){BuildValleyWater(t);BuildValleyMountains();}
+            if(t.IsMesa)BuildMesaCaps(t);
             Gl.Fog(Gl.FOG_MODE, Gl.FOG_LINEAR);
-            Gl.Fog(Gl.FOG_START, FogNear);
-            Gl.Fog(Gl.FOG_END, FogFar);
+            Gl.Fog(Gl.FOG_START, t.IsMesa ? 85 : t.IsValley ? 35 : FogNear);
+            Gl.Fog(Gl.FOG_END, t.IsMesa ? 280 : t.IsValley ? 255 : FogFar);
             Col fog = new Col(b.Fog);
             Gl.Fog(Gl.FOG_COLOR, new[] { fog.R, fog.G, fog.B, 1f });
         }
@@ -561,7 +584,7 @@ namespace Swarmfall
         const float PlayerRimR = 0.82f, PlayerRimG = 0.78f, PlayerRimB = 0.68f;
 
         // Ordinary enemies get a thin near-black rim (user, 2026-12-10) so brown and dark creatures stay separate
-        // from floors of their own colour, such as Cinder Gate's. Elites, bosses, wild creatures and the target keep
+        // from floors of their own colour, such as Arid Mesas'. Elites, bosses, wild creatures and the target keep
         // their gold or white outline.
         const int EnemyOutline = 4;
 
@@ -622,8 +645,14 @@ namespace Swarmfall
             Pickups q = run.Pickups;
             if (q.HasPortal)
             {
-                float s = 4.6f + M.Sin(q.PortalT * 3) * 0.25f;
-                Sprite(q.PortalX, q.PortalY + 0.1f, q.PortalZ, s, s, portalFrame, false, 0.1f + M.Sin(q.PortalT * 5) * 0.08f, 0);
+                float s = (portalTexture!=0?5.4f:4.6f) + M.Sin(q.PortalT * 3) * 0.15f;
+                if(portalTexture!=0)
+                {
+                    float alpha=BlocksView(q.PortalX,q.PortalZ,s)?GhostAlpha:1;
+                    Billboard(portalRifts,q.PortalX,q.PortalY+0.05f,q.PortalZ,s,s,-1,0,0,false,1,1,1,alpha);
+                    Billboard(portalRiftGlow,q.PortalX,q.PortalY+0.05f,q.PortalZ,s,s,-1,0,0,false,1,1,1,(0.16f+M.Sin(q.PortalT*2.5f)*0.07f)*alpha);
+                }
+                else Sprite(q.PortalX, q.PortalY + 0.1f, q.PortalZ, s, s, portalFrame, false, 0.1f + M.Sin(q.PortalT * 5) * 0.08f, 0);
             }
         }
 
@@ -658,12 +687,20 @@ namespace Swarmfall
                     case EncKind.Fossil: frame = fossilFrame; size = 4.2f; break;
                     case EncKind.Pod: frame = podFrame; size = 1.7f; break;
                     case EncKind.Merchant: frame = run.Atlas.CreatureFrame(merchantFrame, 0, -1, run.Time * 3.3f, true, false, out unusedFlip); size = merchantTexture != 0 ? 4.2f : 2.6f; break;
-                    case EncKind.Machine: frame = machineFrame; size = 3.4f; break;
-                    default: frame = stoneFrame; size = 4.4f; break;
+                    case EncKind.Machine: frame = machineFrame; size = fusionTexture!=0 ? 3.8f : 3.4f; break;
+                    default: frame = stoneFrame; size = guardianTexture!=0?5.6f:4.4f; break;
                 }
                 // Anything standing between the camera and the player turns see-through.
                 if (o.Type == EncKind.Merchant && merchantTexture != 0)
                     Billboard(BlocksView(o.X, o.Z, size) ? merchantGhosts : merchantSprites, o.X, o.Y - size * 0.1f, o.Z, size, size, -1, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, BlocksView(o.X, o.Z, size) ? GhostAlpha : 1);
+                else if(o.Type==EncKind.Machine && fusionTexture!=0)
+                    Billboard(BlocksView(o.X,o.Z,size)?fusionGhosts:fusionSprites,o.X,o.Y-size*0.1f,o.Z,size,size,-1,0,0,false,spriteLight.R,spriteLight.G,spriteLight.B,BlocksView(o.X,o.Z,size)?GhostAlpha:1);
+                else if(o.Type==EncKind.Stone && guardianTexture!=0)
+                {
+                    bool obscures=BlocksView(o.X,o.Z,size);
+                    Billboard(obscures?guardianGhosts:guardianSprites,o.X,o.Y-size*0.1f,o.Z,size,size,-1,0,0,false,spriteLight.R,spriteLight.G,spriteLight.B,obscures?GhostAlpha:1);
+                    Billboard(guardianRuneGlow,o.X,o.Y-size*0.1f,o.Z,size,size,-1,0,0,false,1,1,1,(0.24f+0.07f*M.Sin(run.Time*1.8f))*(obscures?GhostAlpha:1));
+                }
                 else if (o.Type == EncKind.Pod && podTexture != 0)
                     Billboard(BlocksView(o.X, o.Z, size) ? podGhosts : podSprites, o.X, o.Y - size * 0.1f, o.Z, size, size, -1, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, BlocksView(o.X, o.Z, size) ? GhostAlpha : 1);
                 else if (o.Type == EncKind.Fossil && digTexture != 0)
@@ -696,7 +733,8 @@ namespace Swarmfall
             // Blinking signals recovery from a hit. A slide is also invulnerable, but stays solid so its pose reads.
             bool blink = p.Iframes > 0 && p.SlideT <= 0 && (int)(run.Time * 22) % 2 == 0;
             float size = 2.15f * p.Stage.Scale * DrawScale(p.Stage.Id);
-            float sq = p.Squash + (p.SlideT > 0 ? 0.4f : 0);
+            // Pottery stays rigid; authored hops or puppet walks supply the motion.
+            float sq = p.Stage.Id == "pygpot" || p.Stage.Id == "porkcelin" || p.Stage.Id == "boarder" ? 0 : p.Squash + (p.SlideT > 0 ? 0.4f : 0);
             int baseFrame = run.Atlas.Frame(p.Stage.Id);
             if (!blink || p.FlashT > 0.1f) Sprite(p.X, p.Y - size * 0.08f, p.Z, size * (1 + sq * 0.45f), size * (1 - sq * 0.45f), run.Atlas.CreatureFrame(baseFrame, p.FacingX * rightX + p.FacingZ * rightZ, p.FacingX * e8 + p.FacingZ * e10, p.Anim, p.Moving && p.Grounded, !p.Grounded, out flip), flip, p.FlashT, PlayerOutline);
             Shadow(p.X, run.Terrain.Surface(p.X, p.Z, p.Y), p.Z, 0.75f * p.Stage.Scale);
@@ -750,7 +788,9 @@ namespace Swarmfall
                 Billboard(ghost ? chargeMarkerGhosts : chargeMarkers,mx,my,mz,2.5f,5.5f,-1,0,0,false,light,light,light,ghost ? GhostAlpha : 1);
             }
 
-            // A translucent hemispherical bubble follows the actual charging radius.
+            // A translucent hemispherical bubble follows the actual charging radius. It is hidden
+            // until charging starts, and its opacity equals the charge (0-100%) as the progress cue.
+            if (t <= 0) return;
             for (int row = 0; row < 10; row++) for (int k = 0; k < 48; k++)
             {
                 float p0 = row * M.Tau / 40, p1 = (row+1)*M.Tau/40;
@@ -759,7 +799,7 @@ namespace Swarmfall
                 float nx=M.Cos((a0+a1)*0.5f)*M.Cos((p0+p1)*0.5f), ny=M.Sin((p0+p1)*0.5f), nz=M.Sin((a0+a1)*0.5f)*M.Cos((p0+p1)*0.5f);
                 float vx=eyeX-o.X, vy=eyeY-o.Y-r*0.4f, vz=eyeZ-o.Z, len=M.Hypot(vx,vy,vz);
                 float rim=1-M.Abs((nx*vx+ny*vy+nz*vz)/M.Max(0.001f,len));
-                float alpha=(0.035f+rim*rim*rim*0.30f)*(0.35f+t*0.65f);
+                float alpha=(0.035f+rim*rim*rim*0.30f)*M.Min(1, t);
                 chargeBubble.Quad(o.X+M.Cos(a0)*r0,y+h0,o.Z+M.Sin(a0)*r0,o.X+M.Cos(a1)*r0,y+h0,o.Z+M.Sin(a1)*r0,o.X+M.Cos(a1)*r1,y+h1,o.Z+M.Sin(a1)*r1,o.X+M.Cos(a0)*r1,y+h1,o.Z+M.Sin(a0)*r1,0,0,0,0,1,0.84f,0.4f,alpha);
             }
         }
@@ -856,6 +896,7 @@ namespace Swarmfall
             Gl.MatrixMode(Gl.MODELVIEW);
             Gl.LoadMatrix(view);
 
+            if(run.Terrain.IsMesa)DrawMesaSky();
             Gl.Enable(Gl.DEPTH_TEST);
             Gl.DepthFunc(Gl.LEQUAL);
             Gl.Enable(Gl.FOG);
@@ -866,13 +907,26 @@ namespace Swarmfall
             Gl.BindTexture(Gl.TEXTURE_2D, tileTexture);
             Gl.CallList(groundList);
             Gl.Disable(Gl.TEXTURE_2D);
-            Gl.CallList(solidList);
+            if(run.Terrain.IsValley)
+            {
+                Gl.Enable(Gl.TEXTURE_2D);Gl.BindTexture(Gl.TEXTURE_2D,valleyWall);Gl.CallList(solidList);
+                Gl.Disable(Gl.TEXTURE_2D);Gl.CallList(valleyMountainList);
+            }
+            else if(run.Terrain.IsMesa)
+            {
+                Gl.Enable(Gl.TEXTURE_2D);Gl.BindTexture(Gl.TEXTURE_2D,mesaCliff);Gl.CallList(solidList);
+                Gl.BindTexture(Gl.TEXTURE_2D,tileTexture);Gl.CallList(mesaCapList);Gl.Disable(Gl.TEXTURE_2D);
+            }
+            else Gl.CallList(solidList);
 
             shadows.Reset();
             greedSprites.Reset(); greedGhosts.Reset();
             digSprites.Reset(); digGhosts.Reset();
             podSprites.Reset(); podGhosts.Reset();
             merchantSprites.Reset(); merchantGhosts.Reset();
+            fusionSprites.Reset(); fusionGhosts.Reset();
+            guardianSprites.Reset();guardianGhosts.Reset();guardianRuneGlow.Reset();
+            portalRifts.Reset();portalRiftGlow.Reset();
             chargeStones.Reset(); chargeBubble.Reset();
             chargeMarkers.Reset(); chargeMarkerGhosts.Reset(); chargeGlow.Reset();
             for (int page = 0; page < sprites.Length; page++)
@@ -918,17 +972,24 @@ namespace Swarmfall
             DrawPainted();
             DrawMossPlants();
             DrawCrystalProps();
+            DrawMesaProps();
+            DrawValleyProps();
+            DrawValleyWater();
             if (chargeTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeTexture); chargeStones.Draw(); }
             if (chargeMarkerTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeMarkerTexture); chargeMarkers.Draw(); }
             if (greedTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, greedTexture); greedSprites.Draw(); }
             if (digTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, digTexture); digSprites.Draw(); }
             if (podTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, podTexture); podSprites.Draw(); }
             if (merchantTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, merchantTexture); merchantSprites.Draw(); }
+            if(fusionTexture!=0){Gl.BindTexture(Gl.TEXTURE_2D,fusionTexture);fusionSprites.Draw();}
+            if(guardianTexture!=0){Gl.BindTexture(Gl.TEXTURE_2D,guardianTexture);guardianSprites.Draw();}
 
             Gl.Enable(Gl.BLEND);
             Gl.DepthMask(0);
             Gl.AlphaFunc(Gl.GREATER, 0.01f);
             DrawPages(flashes);
+            if(portalTexture!=0){Gl.BindTexture(Gl.TEXTURE_2D,portalTexture);portalRifts.Draw();}
+            if(portalGlowTexture!=0){Gl.BlendFunc(Gl.SRC_ALPHA,Gl.ONE);Gl.BindTexture(Gl.TEXTURE_2D,portalGlowTexture);portalRiftGlow.Draw();Gl.BlendFunc(Gl.SRC_ALPHA,Gl.ONE_MINUS_SRC_ALPHA);}
             DrawPages(ghosts);
             if (chargeMarkerTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, chargeMarkerTexture); chargeMarkerGhosts.Draw(); }
             if (chargeGlowTexture != 0) { Gl.BlendFunc(Gl.SRC_ALPHA, Gl.ONE); Gl.BindTexture(Gl.TEXTURE_2D, chargeGlowTexture); chargeGlow.Draw(); Gl.BlendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA); }
@@ -936,6 +997,9 @@ namespace Swarmfall
             if (digTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, digTexture); digGhosts.Draw(); }
             if (podTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, podTexture); podGhosts.Draw(); }
             if (merchantTexture != 0) { Gl.BindTexture(Gl.TEXTURE_2D, merchantTexture); merchantGhosts.Draw(); }
+            if(fusionTexture!=0){Gl.BindTexture(Gl.TEXTURE_2D,fusionTexture);fusionGhosts.Draw();}
+            if(guardianTexture!=0){Gl.BindTexture(Gl.TEXTURE_2D,guardianTexture);guardianGhosts.Draw();}
+            if(guardianRuneTexture!=0){Gl.BlendFunc(Gl.SRC_ALPHA,Gl.ONE);Gl.BindTexture(Gl.TEXTURE_2D,guardianRuneTexture);guardianRuneGlow.Draw();Gl.BlendFunc(Gl.SRC_ALPHA,Gl.ONE_MINUS_SRC_ALPHA);}
             Gl.Disable(Gl.ALPHA_TEST);
             Gl.Disable(Gl.TEXTURE_2D);
             Gl.Disable(Gl.FOG);

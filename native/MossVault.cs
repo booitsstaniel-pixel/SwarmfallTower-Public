@@ -40,7 +40,7 @@ namespace Swarmfall
             Gl.BindTexture(Gl.TEXTURE_2D,mossCanopy);mossCrowns.Draw();
         }
 
-        static uint LoadWorldTexture(string name)
+        static uint LoadWorldTexture(string name,bool repeat=true)
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","icons",name+".png");
             using (Stream s = File.Exists(path) ? File.OpenRead(path) : Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/"+name+".png"))
@@ -52,7 +52,7 @@ namespace Swarmfall
                 {
                     uint c=p.Argb[i]; rgba[i*4]=(byte)Pixels.R(c);rgba[i*4+1]=(byte)Pixels.G(c);rgba[i*4+2]=(byte)Pixels.B(c);rgba[i*4+3]=255;
                 }
-                return UploadTexture(rgba,p.Width,p.Height,Gl.LINEAR,Gl.REPEAT);
+                return UploadTexture(rgba,p.Width,p.Height,Gl.LINEAR,repeat?Gl.REPEAT:Gl.CLAMP);
             }
         }
 

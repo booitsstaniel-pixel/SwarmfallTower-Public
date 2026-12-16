@@ -30,13 +30,14 @@ namespace Swarmfall
 
         Encounter Place(EncKind type, SeededRandom rng, float inner = 14, float outer = Terrain.ArenaRadius - 8)
         {
-            for (int tries = 0; tries < 40; tries++)
+            for (int tries = 0; tries < (run.Terrain.LayoutVersion>0?180:40); tries++)
             {
                 float a = rng.Next() * M.Tau;
                 float d = inner + M.Sqrt(rng.Next()) * (outer - inner);
                 float x = M.Cos(a) * d;
                 float z = M.Sin(a) * d;
                 run.Terrain.PushOut(ref x, ref z, 2);
+                if(run.Terrain.LayoutVersion>0 && !run.Terrain.ValidPlacement(x,z,2.5f))continue;
                 bool blocked = false;
                 foreach (Encounter o in Items) if (M.Hypot(o.X - x, o.Z - z) < 12) blocked = true;
                 if (blocked) continue;
@@ -119,8 +120,8 @@ namespace Swarmfall
                 case EncKind.Risk: return "E: Greed Altar - raise difficulty for more XP and loot";
                 case EncKind.Fossil: return "E: explore the Dig Site (costs max HP)";
                 case EncKind.Merchant: return "E: browse Boarder's stall";
-                case EncKind.Machine: return "E: fuse two max-level moves";
-                case EncKind.Stone: return "E: challenge the guardian now";
+                case EncKind.Machine: return "E: Fusion Pedestal - fuse two max-level moves";
+                case EncKind.Stone: return "E: Guardian Stone - challenge the guardian now";
                 default: return "";
             }
         }
@@ -313,7 +314,7 @@ namespace Swarmfall
                         },
                     });
                 }
-                return new Choice { Title = "Fusion machine", Sub = "Both moves are replaced by one, which frees a slot.", CloseLabel = "Not now", Cards = cards };
+                return new Choice { Title = "Fusion Pedestal", Sub = "Both moves are replaced by one, which frees a slot.", CloseLabel = "Not now", Cards = cards };
             });
         }
 

@@ -1162,8 +1162,8 @@ namespace Swarmfall
         {
             new Biome { Name = "Crystal Caves", Music = "the-crystal-caves.wav", Sky = 0x101529, Fog = 0x19253c, FloorA = 0x424b67, FloorB = 0x353c58, Rim = 0x222940, Pillar = 0x3b4460, Plinth = 0x565b7b, Prop = 0x747aa0, Glow = 0x98dfff, HemiTop = 0xa5cef2, HemiBot = 0x282b4b, Sun = 0xc6daff, Sprite = 0xeff5ff },
             new Biome { Name = "Moss Vault", Music = "jungle-on-da-remix.wav", Sky = 0x091a1b, Fog = 0x102727, FloorA = 0x514638, FloorB = 0x3c4031, Rim = 0x142823, Pillar = 0x41483c, Plinth = 0x505747, Prop = 0x555448, Glow = 0x89b5a2, HemiTop = 0xa4c3be, HemiBot = 0x202d2a, Sun = 0xb9d0ce, Sprite = 0xe4f2ed },
-            new Biome { Name = "Drowned Steps", Music = "drowned-steps.wav", Sky = 0x0d2233, Fog = 0x133147, FloorA = 0x2f6d8c, FloorB = 0x275c78, Rim = 0x0f2636, Pillar = 0x2a4c60, Plinth = 0x3f7a94, Prop = 0x4b6c7c, Glow = 0x5ae7ff, HemiTop = 0xa8e4ff, HemiBot = 0x133247, Sun = 0xd2f2ff, Sprite = 0xeef9ff },
-            new Biome { Name = "Cinder Gate", Music = "badlands-trompin.wav", Sky = 0x2a120f, Fog = 0x3a1a14, FloorA = 0x8a4a33, FloorB = 0x743c2a, Rim = 0x2a1410, Pillar = 0x58342a, Plinth = 0x8c5a3e, Prop = 0x6e4b3c, Glow = 0xffa53b, HemiTop = 0xffc9a0, HemiBot = 0x3a1a10, Sun = 0xffe0b8, Sprite = 0xfff4ea },
+            new Biome { Name = "Drowned Valley", Music = "drowned-steps.wav", Sky = 0x9caab5, Fog = 0xa6b5c1, FloorA = 0x747f89, FloorB = 0x63717d, Rim = 0x54616e, Pillar = 0x69747e, Plinth = 0x8c98a3, Prop = 0x788793, Glow = 0xb5c8d6, HemiTop = 0xc3d1df, HemiBot = 0x46505c, Sun = 0xd5dee7, Sprite = 0xeaf1f7 },
+            new Biome { Name = "Arid Mesas", Music = "badlands-trompin.wav", Sky = 0x9b7c98, Fog = 0xd39c8c, FloorA = 0xc39473, FloorB = 0xb38170, Rim = 0xa87570, Pillar = 0x935f63, Plinth = 0xc18b74, Prop = 0xb18378, Glow = 0xe7ae8f, HemiTop = 0xe5adb0, HemiBot = 0x624963, Sun = 0xffc383, Sprite = 0xffe3cf },
         };
     }
 }

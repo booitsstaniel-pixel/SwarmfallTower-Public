@@ -147,6 +147,7 @@ namespace Swarmfall
             float back = M.Atan2(-player.Z, -player.X) + M.Range(-1, 1);
             x = player.X + M.Cos(back) * 22;
             z = player.Z + M.Sin(back) * 22;
+            if(run.Terrain.IsMesa) run.Terrain.PushOut(ref x,ref z,2);
         }
 
         public List<EnemyDef> Cards()

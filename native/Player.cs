@@ -123,6 +123,19 @@ namespace Swarmfall
         public float Hp, Xp, Ult;
         public int Level = 1, XpNext = XpForLevel(1);
         public bool IsDead;
+        float mesaSafeX,mesaSafeZ,mesaSafeY;
+        public void ResetMesaAnchor() { mesaSafeX=mesaSafeZ=mesaSafeY=0; }
+        void ReturnFromMesaFall()
+        {
+            X=mesaSafeX;Z=mesaSafeZ;
+            run.Terrain.PushOut(ref X,ref Z,Radius,mesaSafeY,true);
+            Y=run.Terrain.Surface(X,Z,mesaSafeY+0.7f);Vx=Vy=Vz=Kx=Kz=0;CrowdX=CrowdZ=0;
+            Grounded=true;Diving=false;SlideT=0;Apex=Y;AirT=0;
+            run.CamTx=X;run.CamTz=Z;run.CamTy=Y;
+            // Environmental damage bypasses temporary attack immunity but still respects god mode and revives.
+            Iframes=0;Hurt(Stats.MaxHp*0.15f);Iframes=M.Max(Iframes,1.5f);
+            run.Hud.Text(X,Y+2,Z,"Recovered from fall",Hud.TextHurt);
+        }
         public readonly List<Move> Moves = new List<Move>();
         public readonly Dictionary<string, int> Picks = new Dictionary<string, int>();
         public readonly Dictionary<string, int> ItemCounts = new Dictionary<string, int>();
@@ -885,6 +898,8 @@ namespace Swarmfall
             IGameAudio audio = run.Audio;
             Stats s = Stats;
             bool onIce = Grounded && terrain.OnIce(X,Z);
+            if(terrain.IsMesa && Grounded && terrain.SafeMesaLedge(X,Z,Y,Radius))
+            { mesaSafeX=X;mesaSafeZ=Z;mesaSafeY=Y; }
             float yaw = run.CamYaw;
             float rightX = M.Cos(yaw), rightZ = -M.Sin(yaw);
             float fwdX = -M.Sin(yaw), fwdZ = -M.Cos(yaw);
@@ -1017,13 +1032,18 @@ namespace Swarmfall
             Kx *= decay;
             Kz *= decay;
             float terrainSpeed = Grounded ? terrain.GroundSpeed(X, Z) : 1;
+            float oldX=X,oldZ=Z,oldY=Y;
             X += (Vx * terrainSpeed + Kx) * dt + CrowdX;
             Z += (Vz * terrainSpeed + Kz) * dt + CrowdZ;
+            if(Grounded && Y<0.5f && terrain.IsValley) { float cx,cz;terrain.CanalCurrent(X,Z,out cx,out cz);X+=cx*dt;Z+=cz*dt; }
             CrowdX = CrowdZ = 0;
             Y += Vy * dt;
             Apex = M.Max(Apex, Y);
 
-            terrain.PushOut(ref X, ref Z, Radius, Y);
+            if(terrain.IsMesa && Vy<0)Y=terrain.SweepSceneryTop(X,Z,oldY,Y);
+            terrain.ResolveRimMotion(oldX,oldZ,ref X,ref Z,Y,Radius,Grounded,dt);
+            terrain.PushOut(ref X, ref Z, Radius, Y, terrain.IsMesa);
+            if(terrain.IsMesa && Y < -18) { ReturnFromMesaFall();return; }
 
             float ground = terrain.Surface(X, Z, Y);
             bool snapping = Grounded && Y - ground < StepHeight && Vy <= 0;

@@ -112,6 +112,7 @@ namespace Swarmfall
         Renderer renderer;
         UiFont small, medium, large, huge;
         float w, h, scale = 1, mx, my;
+        int pxW, pxH;
 
         public Hud(Run run)
         {
@@ -352,6 +353,8 @@ namespace Swarmfall
         public void Draw(int pxW, int pxH)
         {
             if (Hidden) return;
+            this.pxW = pxW;
+            this.pxH = pxH;
             scale = M.Clamp(M.Min(pxW / DesignW, pxH / DesignH), 0.55f, 2);
             w = pxW / scale;
             h = pxH / scale;
@@ -558,8 +561,9 @@ namespace Swarmfall
         // ---- Roster menu ----
 
         const int RosterColumns = 6;
-        const float RosterW = 196, RosterH = 112, RosterGap = 10, RosterTop = 150;
+        const float RosterW = 196, RosterH = 100, RosterGap = 10, RosterTop = 150, DetailH = 196;
         Partner selected;
+        float rosterScroll;
 
         Partner Selected()
         {
@@ -572,8 +576,15 @@ namespace Swarmfall
         }
 
         float RosterX(int i) { return w / 2 - (RosterColumns * RosterW + (RosterColumns - 1) * RosterGap) / 2 + (i % RosterColumns) * (RosterW + RosterGap); }
-        float RosterY(int i) { return RosterTop + (i / RosterColumns) * (RosterH + RosterGap); }
-        float DetailY { get { return RosterY(Shown().Length - 1) + RosterH + 14; } }
+        float RosterY(int i) { return RosterTop + (i / RosterColumns) * (RosterH + RosterGap) - rosterScroll; }
+
+        // The boxes sit in their own scrolling panel, sized so the details, Start button and
+        // controls line below always stay on screen. It shows at least one full row.
+        float RosterContentH { get { int rows = (Shown().Length + RosterColumns - 1) / RosterColumns; return rows * (RosterH + RosterGap) - RosterGap; } }
+        float RosterViewH { get { return M.Clamp(h - RosterTop - 14 - DetailH - 66, RosterH, RosterContentH); } }
+        float RosterMaxScroll { get { return M.Max(0, RosterContentH - RosterViewH); } }
+        float DetailY { get { return RosterTop + RosterViewH + 14; } }
+        bool InRosterView(float y, float bh) { return y + bh > RosterTop && y < RosterTop + RosterViewH; }
 
         // The roster boxes: hidden creatures (Porkcelin) only once revealed.
         Partner[] Shown() { return Array.FindAll(Data.Partners, p => run.Profile.Revealed(p)); }
@@ -583,6 +594,11 @@ namespace Swarmfall
         public void RosterPoint(int i, out int px, out int py)
         {
             i = Math.Max(0, Array.IndexOf(Shown(), Data.Partners[i]));
+            // Scroll that box fully into view first, so a click there lands on it.
+            float top = RosterY(i) + rosterScroll - RosterTop;
+            if (top < rosterScroll) rosterScroll = top;
+            else if (top + RosterH > rosterScroll + RosterViewH) rosterScroll = top + RosterH - RosterViewH;
+            rosterScroll = M.Clamp(rosterScroll, 0, RosterMaxScroll);
             px = (int)((RosterX(i) + RosterW / 2) * scale);
             py = (int)((RosterY(i) + RosterH / 2) * scale);
         }
@@ -620,42 +636,44 @@ namespace Swarmfall
         {
             Profile profile = run.Profile;
             float x = RosterX(i), y = RosterY(i);
+            if (!InRosterView(y, RosterH)) return;
             bool owned = profile.Owns(p), ready = profile.Ready(p), isSelected = Selected() == p;
             uint tone = owned ? Data.ElemColor(p.Elem) : ready ? Gold : Line;
-            bool over = Hover(x, y, RosterW, RosterH);
+            bool inView = my >= RosterTop && my < RosterTop + RosterViewH;
+            bool over = inView && Hover(x, y, RosterW, RosterH);
             Rect(x, y, RosterW, RosterH, over ? Line : Panel, 0.95f);
             Border(x, y, RosterW, RosterH, isSelected ? 4 : 2, isSelected ? Gold : tone);
             int frame = run.Atlas.Frame(p.Id);
             if (owned)
             {
-                Icon(frame, x + 6, y + 8, 80);
-                Label(small, p.Name, x + 86, y + 14, TextCol, 0, 1);
-                Wrapped(small, p.Role, x + 86, y + 36, RosterW - 92, Muted);
-                Label(small, Data.Elements[p.Elem].Name, x + 86, y + 80, tone, 0, 0);
+                Icon(frame, x + 6, y + 6, 80);
+                Label(small, p.Name, x + 86, y + 10, TextCol, 0, 1);
+                Wrapped(small, p.Role, x + 86, y + 32, RosterW - 92, Muted);
+                Label(small, Data.Elements[p.Elem].Name, x + 86, y + 72, tone, 0, 0);
             }
             else
             {
-                IconSilhouette(frame, x + 6, y + 8, 80, ready ? 0x6a5a1au : 0x0d081cu);
-                Label(small, ready ? p.Name : "???", x + 86, y + 14, ready ? Gold : Muted, 0, 1);
+                IconSilhouette(frame, x + 6, y + 6, 80, ready ? 0x6a5a1au : 0x0d081cu);
+                Label(small, ready ? p.Name : "???", x + 86, y + 10, ready ? Gold : Muted, 0, 1);
                 if (ready)
                 {
-                    Wrapped(small, "Find it in the wild", x + 86, y + 36, RosterW - 92, TextCol);
+                    Wrapped(small, "Find it in the wild", x + 86, y + 32, RosterW - 92, TextCol);
                 }
                 else
                 {
                     float fill = (float)profile.Get(p.ChallengeCounter) / p.ChallengeTarget;
-                    Bar(x + 86, y + 42, RosterW - 96, 12, fill, Mint);
-                    Label(small, "Locked", x + 86, y + 62, Muted, 0, 0);
+                    Bar(x + 86, y + 38, RosterW - 96, 12, fill, Mint);
+                    Label(small, "Locked", x + 86, y + 58, Muted, 0, 0);
                 }
             }
-            if (Clicked(x, y, RosterW, RosterH)) selected = p;
+            if (inView && Clicked(x, y, RosterW, RosterH)) selected = p;
         }
 
         void RosterDetail(Partner p, float x, float y, float width)
         {
             Profile profile = run.Profile;
             bool owned = profile.Owns(p), ready = profile.Ready(p);
-            const float height = 196;
+            const float height = DetailH;
             Rect(x, y, width, height, Panel, 0.95f);
             Border(x, y, width, height, 2, owned ? Data.ElemColor(p.Elem) : ready ? Gold : Line);
             int frame = run.Atlas.Frame(p.Id);
@@ -858,13 +876,31 @@ namespace Swarmfall
                 return;
             }
             Partner[] shown = Shown();
-            for (int i = 0; i < shown.Length; i++) RosterCard(shown[i], i);
             float left = RosterX(0);
             float width = RosterColumns * RosterW + (RosterColumns - 1) * RosterGap;
+            DrawRosterBoxes(shown, left, width);
             RosterDetail(Selected(), left, DetailY, width);
-            float y = DetailY + 196 + 14;
+            float y = DetailY + DetailH + 14;
             Label(small, Platform.ControlsHint, cx, y, Muted, 1);
             if (profile.Warning != null) Wrapped(small, profile.Warning, cx, y + 26, w - 80, Danger, 1);
+        }
+
+        // The creature boxes, scrolled by the mouse wheel or a finger drag and clipped to their panel.
+        void DrawRosterBoxes(Partner[] shown, float left, float width)
+        {
+            float viewH = RosterViewH;
+            if (run.Input.ScrollY != 0 && my < DetailY) rosterScroll += run.Input.ScrollY / scale;
+            rosterScroll = M.Clamp(rosterScroll, 0, RosterMaxScroll);
+            Gl.Enable(Gl.SCISSOR_TEST);
+            Gl.Scissor(0, (int)(pxH - (RosterTop + viewH) * scale), pxW, (int)Math.Ceiling(viewH * scale));
+            for (int i = 0; i < shown.Length; i++) RosterCard(shown[i], i);
+            Gl.Disable(Gl.SCISSOR_TEST);
+            if (RosterMaxScroll <= 0) return;
+            // Scrollbar just right of the boxes.
+            float bx = left + width + 6, total = RosterContentH;
+            Rect(bx, RosterTop, 6, viewH, Ink, 0.7f);
+            float thumbH = M.Max(24, viewH * viewH / total), thumbY = RosterTop + (viewH - thumbH) * rosterScroll / RosterMaxScroll;
+            Rect(bx, thumbY, 6, thumbH, Gold, 0.9f);
         }
 
         // Top-right of the menu. Checks GitHub only when clicked, then offers the newer release.

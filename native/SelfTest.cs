@@ -15,7 +15,9 @@ namespace Swarmfall
     {
         readonly Run run;
         readonly bool adventurous;
-        int frame;
+        int frame, routeFrame;
+        float routeX, routeZ, goalLastX, goalLastZ;
+        Terrain routeTerrain;
         readonly HashSet<Encounter> visited = new HashSet<Encounter>();
 
         public Bot(Run run, bool adventurous)
@@ -56,7 +58,7 @@ namespace Swarmfall
             bool hasGoal = false;
             Encounter goalEnc = null;
             float wildX, wildZ;
-            bool chaseWild = run.Capture.State == CaptureState.Downed || (adventurous && run.Capture.State == CaptureState.Roaming);
+            bool chaseWild = !run.Pickups.HasPortal && (run.Capture.State == CaptureState.Downed || (adventurous && run.Capture.State == CaptureState.Roaming));
             if (chaseWild && run.Capture.Locate(out wildX, out wildZ))
             {
                 goalX = wildX;
@@ -103,6 +105,18 @@ namespace Swarmfall
             {
                 float dx = goalX - p.X, dz = goalZ - p.Z;
                 float d = M.Hypot(dx, dz);
+                // Test drivers follow the same walkable routes as ground creatures.
+                // Direct steering cannot traverse the new mine walls and Mesa causeways.
+                Terrain terrain=run.Terrain;
+                if((terrain.IsMesa || terrain.LayoutVersion>0) && d>12)
+                {
+                    if(routeTerrain!=terrain || frame>=routeFrame || M.Hypot(goalX-goalLastX,goalZ-goalLastZ)>3)
+                    {
+                        terrain.MesaRoute(p.X,p.Z,goalX,goalZ,out routeX,out routeZ);
+                        routeFrame=frame+18;routeTerrain=terrain;goalLastX=goalX;goalLastZ=goalZ;
+                    }
+                    dx=routeX-p.X;dz=routeZ-p.Z;
+                }
                 bool hold = goalEnc != null && goalEnc.Type == EncKind.Charge && d < 3;
                 if (!hold)
                 {
@@ -133,8 +147,34 @@ namespace Swarmfall
     // can be checked by an automated tool: Swarmfall.exe --selftest report.txt
     static class SelfTest
     {
+        public static int RunGeneration(string path)
+        {
+            var report=new StringBuilder();bool ok=true;
+            for(int biome=0;biome<4;biome++)
+            {
+                var run=new Run();run.StartInBiome(Data.Partners[0],biome);run.LoadZone(1,4000007920u);run.GodMode=true;
+                for(int i=0;i<300;i++)
+                {
+                    float a=i*M.Tau/300,d=30+i%40;
+                    run.Enemies.Spawn(i%5==0?"wisp":"skitter",M.Cos(a)*d,M.Sin(a)*d,1,1);
+                }
+                var bot=new Bot(run,true);var watch=System.Diagnostics.Stopwatch.StartNew();int peak=0;
+                for(int f=0;f<1800;f++)
+                {
+                    bot.Step();run.Frame(1/60f);run.Input.EndFrame();peak=Math.Max(peak,run.Enemies.Count);
+                    if(float.IsNaN(run.Player.X+run.Player.Y+run.Player.Z))ok=false;
+                    for(int i=0;i<run.Enemies.Count;i++)if(float.IsNaN(run.Enemies.X[i]+run.Enemies.Y[i]+run.Enemies.Z[i]))ok=false;
+                }
+                report.AppendLine(run.Terrain.Biome.Name+": 1800 simulated frames, peak "+peak+" enemies, "+(watch.Elapsed.TotalMilliseconds/1800).ToString("0.000")+" ms/frame; player "+run.Player.X.ToString("0.0")+","+run.Player.Z.ToString("0.0"));
+                File.WriteAllText(path,report.ToString()+"RUNNING\n");
+            }
+            report.AppendLine(ok?"RESULT: PASS":"RESULT: FAIL");File.WriteAllText(path,report.ToString());return ok?0:1;
+        }
+
+        static string progressPath;
         public static int Run_(string path)
         {
+            progressPath=path;
             var report = new StringBuilder();
             bool ok = true;
             // Runs start Even here; CheckGrowth sets temperaments on purpose.
@@ -145,6 +185,7 @@ namespace Swarmfall
                 foreach (bool god in new[] { false, true })
                 {
                     ok &= PlayRun(partner, god, report);
+                    File.WriteAllText(path,report.ToString()+"RUNNING: remaining regression checks\n");
                 }
             }
             ok &= CheckFusions(report);
@@ -199,6 +240,7 @@ namespace Swarmfall
                     run.Frame(1 / 60f);
                     run.Input.EndFrame();
                     frames++;
+                    if(f%6000==5999 && progressPath!=null) File.WriteAllText(progressPath,report.ToString()+"RUNNING: "+partner.Name+" frame="+frames+" pos="+run.Player.X.ToString("0.0")+","+run.Player.Z.ToString("0.0")+" enemies="+run.Enemies.Count+" map="+run.Terrain.Biome.Name+" seed="+run.Terrain.Seed+" portal="+run.Pickups.HasPortal+"@"+run.Pickups.PortalX+","+run.Pickups.PortalZ+"\n");
                     lowest = M.Min(lowest, run.Player.Hp / run.Player.Stats.MaxHp);
                     peak = Math.Max(peak, run.Enemies.Count);
                     if (fusionAt < 0 && run.Player.Moves.Exists(m => m.Def.Kind == Kind.Fusion)) fusionAt = run.Time;
@@ -1785,7 +1827,7 @@ namespace Swarmfall
         static bool CheckMusic(StringBuilder report)
         {
             bool ok = true;
-            string[,] want = { { "Crystal Caves", "the-crystal-caves.wav" }, { "Moss Vault", "jungle-on-da-remix.wav" }, { "Drowned Steps", "drowned-steps.wav" }, { "Cinder Gate", "badlands-trompin.wav" } };
+            string[,] want = { { "Crystal Caves", "the-crystal-caves.wav" }, { "Moss Vault", "jungle-on-da-remix.wav" }, { "Drowned Valley", "drowned-steps.wav" }, { "Arid Mesas", "badlands-trompin.wav" } };
             for (int k = 0; k < want.GetLength(0); k++)
             {
                 Biome b = Array.Find(Data.Biomes, x => x.Name == want[k, 0]);

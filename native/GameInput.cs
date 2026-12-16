@@ -23,6 +23,8 @@ namespace Swarmfall
         public float LookX, LookY;
         public int MouseX, MouseY;
         public bool Clicked;
+        // Scrolling this frame in screen pixels; positive moves further down a list (mouse wheel, finger drag).
+        public float ScrollY;
 
         public void Press(GameButton button)
         {
@@ -47,7 +49,7 @@ namespace Swarmfall
         public void EndFrame()
         {
             pressed.Clear();
-            LookX = LookY = 0;
+            LookX = LookY = ScrollY = 0;
             Clicked = false;
         }
     }

@@ -7,6 +7,20 @@ namespace Swarmfall
     {
         public float X, Z, R, Top, Base;
         public bool Tall;
+        public bool Scenery;
+        public int Sides;
+        public float EdgeRadius(float dx,float dz)
+        {
+            if(Sides<3)return R;
+            float sector=M.Tau/Sides,angle=(float)Math.Atan2(dz,dx);
+            float local=((angle%sector)+sector)%sector-sector*0.5f;
+            return R*M.Cos(sector*0.5f)/M.Cos(local);
+        }
+        public bool Contains(float x,float z,float inset=0)
+        {
+            float dx=x-X,dz=z-Z,d2=dx*dx+dz*dz;if(d2>R*R)return false;
+            float edge=M.Max(0,EdgeRadius(dx,dz)-inset);return d2<edge*edge;
+        }
     }
 
     sealed class Prop
@@ -26,7 +40,7 @@ namespace Swarmfall
 
     // A walled bowl: heightfield ground plus round pillars (tall) and plinths (jumpable).
     // Holds only the data, so the simulation can run without a window. Renderer.cs turns it into geometry.
-    sealed class Terrain
+    sealed partial class Terrain
     {
         public const int Half = 124;
         public const int Step = 2;
@@ -40,6 +54,8 @@ namespace Swarmfall
         public readonly List<Quicksand> Sand = new List<Quicksand>();
         public bool IsMoss { get { return Biome.Name == "Moss Vault"; } }
         public bool IsCrystal { get { return Biome.Name == "Crystal Caves"; } }
+        public bool IsMesa { get { return Biome.Name == "Arid Mesas"; } }
+        public bool IsValley { get { return Biome.Name == "Drowned Valley"; } }
         public float PlayableRadius { get { return IsCrystal ? 96 : ArenaRadius; } }
         public readonly List<GroundPatch> Ice = new List<GroundPatch>();
         public bool OnIce(float x,float z)
@@ -51,15 +67,17 @@ namespace Swarmfall
         // The same radius is used by the ground mesh and movement test. No persistent status.
         public float GroundSpeed(float x, float z)
         {
+            if(IsValley && CanalDepth(x,z)>1.4f)return 0.52f;
             foreach (Quicksand q in Sand)
                 if (q.Contains(x,z)) return 0.48f;
             return 1;
         }
         public readonly Biome Biome;
 
-        public Terrain(uint seed, Biome biome)
+        public Terrain(uint seed, Biome biome,int layoutVersion=1)
         {
-            Biome = biome;
+            Biome = biome;Seed=seed;LayoutVersion=layoutVersion;
+            PlanLayout(seed);MesaPits=layoutVersion==0?LegacyMesaPits:plannedPits.ToArray();
             var noise = new Noise(seed);
             var rng = new SeededRandom(seed ^ 0x51f15e);
             for (int z = 0; z < GridSize; z++)
@@ -76,14 +94,21 @@ namespace Swarmfall
                     float hills = terraced * M.Smoothstep(12, 38, r) * (IsCrystal ? 0.4f : 1);
                     float rim = M.Smoothstep(ArenaRadius - 2, ArenaRadius + 8, r) * 16;
                     Heights[z * GridSize + x] = hills + rim;
+                    if(IsMesa) Heights[z*GridSize+x] = MesaClearance(wx,wz)>=0 ? MesaTop(wx,wz) : -72;
+                    if(IsValley) Heights[z*GridSize+x] = ValleyFloor(wx,wz);
+                    if(IsCrystal && LayoutVersion>0)Heights[z*GridSize+x]+=6*M.Smoothstep(0,4,-LayoutClearance(wx,wz));
                     Shades[z * GridSize + x] = 0.72f + noise.Fbm(wx * 0.09f, wz * 0.09f, 2) * 0.6f;
                 }
             }
+            if(!IsMesa)ApplyLowRims();
             if(IsCrystal) FrozenWater();
             ScatterColliders(rng);
             ScatterProps(rng);
             if(IsCrystal) CrystalMine();
-            if (IsMoss)
+            if(IsMesa) BuildMesas();
+            if(IsValley) BuildValley();
+            if(IsMoss && LayoutVersion>0)BuildJungle(rng);
+            if (IsMoss && LayoutVersion==0)
             {
                 for (int i = 0; i < 12; i++)
                 {
@@ -130,10 +155,12 @@ namespace Swarmfall
                 }
                 foreach (Prop p in Props) p.Glow=false;
             }
+            if(!IsMesa)Props.RemoveAll(p=>M.Hypot(p.X,p.Z)>BoundaryStart-3);
         }
 
         void FrozenWater()
         {
+            if(LayoutVersion>0){BuildMineIce();return;}
             Ice.Add(new GroundPatch { X=10,Z=-11,Radius=6 });
             for(int i=0;i<9;i++)
             {
@@ -155,6 +182,7 @@ namespace Swarmfall
 
         void CrystalMine()
         {
+            if(LayoutVersion>0){BuildMineWalls();return;}
             // Frozen pools and the three timber-framed passageways stay clear of solid pillars.
             Colliders.RemoveAll(c => Ice.Exists(p=>M.Hypot(c.X-p.X,c.Z-p.Z)<c.R+p.Radius*1.12f+1)
                 || (Math.Abs(c.X)<9 && c.Z < -20 && c.Z > -74));
@@ -201,13 +229,17 @@ namespace Swarmfall
         // Ground height with bilinear lookup. Cheap enough to call per enemy, per frame.
         public float HeightAt(float x, float z)
         {
+            if(IsMesa) return MesaClearance(x,z)>=0 ? MesaTop(x,z) : -72;
+            return SampleHeight(Heights,x,z);
+        }
+        static float SampleHeight(float[] h,float x,float z)
+        {
             float gx = M.Clamp((x + Half) / Step, 0, GridSize - 1.001f);
             float gz = M.Clamp((z + Half) / Step, 0, GridSize - 1.001f);
             int ix = (int)gx;
             int iz = (int)gz;
             float fx = gx - ix;
             float fz = gz - iz;
-            float[] h = Heights;
             int i = iz * GridSize + ix;
             return (h[i] * (1 - fx) + h[i + 1] * fx) * (1 - fz) + (h[i + GridSize] * (1 - fx) + h[i + GridSize + 1] * fx) * fz;
         }
@@ -216,12 +248,13 @@ namespace Swarmfall
         public float Surface(float x, float z, float y)
         {
             float top = HeightAt(x, z);
+            if(IsValley && CanalDepth(x,z)>1.4f)top=M.Max(top,-0.45f);
             for (int k = 0; k < Colliders.Count; k++)
             {
                 Collider o = Colliders[k];
                 float dx = x - o.X;
                 float dz = z - o.Z;
-                if (dx * dx + dz * dz < o.R * o.R && o.Top <= y + 0.7f && o.Top > top) top = o.Top;
+                if (o.Contains(x,z) && o.Top <= y + 0.7f && o.Top > top) top = o.Top;
             }
             return top;
         }
@@ -235,19 +268,20 @@ namespace Swarmfall
                 Collider o = Colliders[k];
                 float dx = x - o.X;
                 float dz = z - o.Z;
-                if (!o.Tall && o.Top > top && dx * dx + dz * dz < (o.R + 1f) * (o.R + 1f)) top = o.Top; // 1 m: half a creature's width
+                if ((!o.Tall || o.Scenery) && o.Top > top && o.Contains(x,z)) top = o.Top;
             }
             return top;
         }
 
         public bool InBounds(float x, float z, float margin)
         {
+            if(IsMesa) return MesaClearance(x,z)>margin+2.5f;
             float r = PlayableRadius - margin;
             return x * x + z * z < r * r;
         }
 
         // Slide a circle out of any collider it overlaps and back inside the arena.
-        public void PushOut(ref float x, ref float z, float radius, float y = float.NegativeInfinity)
+        public void PushOut(ref float x, ref float z, float radius, float y = float.NegativeInfinity, bool allowDrop = false)
         {
             for (int k = 0; k < Colliders.Count; k++)
             {
@@ -257,20 +291,22 @@ namespace Swarmfall
                 float dz = z - o.Z;
                 float min = o.R + radius;
                 float d2 = dx * dx + dz * dz;
+                if(d2<min*min && o.Sides>=3)min=o.EdgeRadius(dx,dz)+radius;
                 if (d2 < min * min)
                 {
                     float d = M.Sqrt(d2);
-                    if (d < 0.001f) d = 0.001f;
+                    if (d < 0.001f) { dx=1;dz=0;d=1; }
                     x = o.X + dx / d * min;
                     z = o.Z + dz / d * min;
                 }
             }
-            float r = M.Hypot(x, z);
-            float boundary = IsCrystal ? PlayableRadius-radius : ArenaRadius;
-            if (r > boundary)
+            if(IsMesa) { if(!allowDrop) ClampToMesa(ref x,ref z,radius);return; }
+            // Spawn placement stays at the foot of the visible rim. Actual movement collides with its slope.
+            if(float.IsNegativeInfinity(y))
             {
-                x *= boundary / r;
-                z *= boundary / r;
+                if(IsValley && LayoutVersion>0)PlaceOnBank(ref x,ref z,radius);
+                if(IsCrystal && LayoutVersion>0)ProjectToLayout(ref x,ref z,radius+2);
+                PlaceInsideRim(ref x,ref z,radius);
             }
         }
 
@@ -281,7 +317,7 @@ namespace Swarmfall
                 Collider o = Colliders[k];
                 float dx = x - o.X;
                 float dz = z - o.Z;
-                if (y < o.Top && dx * dx + dz * dz < o.R * o.R) return true;
+                if (y < o.Top && y>=o.Base-1 && o.Contains(x,z)) return true;
             }
             return y < HeightAt(x, z);
         }

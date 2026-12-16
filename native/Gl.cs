@@ -9,7 +9,7 @@ namespace Swarmfall
         const string L = "opengl32.dll";
         public const uint COLOR_BUFFER_BIT = 0x4000, DEPTH_BUFFER_BIT = 0x100;
         public const uint TRIANGLES = 4, QUADS = 7;
-        public const uint DEPTH_TEST = 0x0B71, BLEND = 0x0BE2, ALPHA_TEST = 0x0BC0, TEXTURE_2D = 0x0DE1, FOG = 0x0B60, CULL_FACE = 0x0B44;
+        public const uint DEPTH_TEST = 0x0B71, BLEND = 0x0BE2, ALPHA_TEST = 0x0BC0, TEXTURE_2D = 0x0DE1, FOG = 0x0B60, CULL_FACE = 0x0B44, SCISSOR_TEST = 0x0C11;
         public const uint SRC_ALPHA = 0x0302, ONE_MINUS_SRC_ALPHA = 0x0303, ONE = 1;
         public const uint LEQUAL = 0x0203, GREATER = 0x0204;
         public const uint MODELVIEW = 0x1700, PROJECTION = 0x1701;
@@ -32,6 +32,7 @@ namespace Swarmfall
         [DllImport(L, EntryPoint = "glDepthMask")] public static extern void DepthMask(byte flag);
         [DllImport(L, EntryPoint = "glAlphaFunc")] public static extern void AlphaFunc(uint f, float r);
         [DllImport(L, EntryPoint = "glViewport")] public static extern void Viewport(int x, int y, int w, int h);
+        [DllImport(L, EntryPoint = "glScissor")] public static extern void Scissor(int x, int y, int w, int h);
         [DllImport(L, EntryPoint = "glMatrixMode")] public static extern void MatrixMode(uint m);
         [DllImport(L, EntryPoint = "glLoadMatrixf")] public static extern void LoadMatrix(float[] m);
         [DllImport(L, EntryPoint = "glLoadIdentity")] public static extern void LoadIdentity();
