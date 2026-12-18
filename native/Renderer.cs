@@ -656,6 +656,14 @@ namespace Swarmfall
             }
         }
 
+        // Where scenery culling measures from: the player, or the map centre on the main menu, where no run has
+        // started and run.Player is still null (Release 23 crashed on launch reading it in DrawCrystalProps).
+        void ScenePoint(out float x, out float z)
+        {
+            if (run.Player != null) { x = run.Player.X; z = run.Player.Z; }
+            else { x = 0; z = 0; }
+        }
+
         bool BlocksView(float x, float z, float size)
         {
             float dx = run.CamTx - eyeX, dz = run.CamTz - eyeZ;

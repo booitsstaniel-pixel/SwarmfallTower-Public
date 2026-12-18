@@ -19,10 +19,11 @@ namespace Swarmfall
         void DrawMossPlants()
         {
             if(!run.Terrain.IsMoss) return;
+            float px,pz;ScenePoint(out px,out pz);
             mossFerns.Reset();mossTrees.Reset();mossCrowns.Reset();mossRocks.Reset();
             foreach(Prop p in run.Terrain.Props)
             {
-                if(run.Terrain.GroundSpeed(p.X,p.Z)<1 || M.Hypot(p.X-run.Player.X,p.Z-run.Player.Z)<3 || M.Hypot(p.X-run.Player.X,p.Z-run.Player.Z)>70) continue;
+                if(run.Terrain.GroundSpeed(p.X,p.Z)<1 || M.Hypot(p.X-px,p.Z-pz)<3 || M.Hypot(p.X-px,p.Z-pz)>70) continue;
                 bool rock=p.S>0.65f;
                 float size=rock?2.4f+p.S*2:2+p.S*3;
                 Billboard(rock?mossRocks:mossFerns,p.X,run.Terrain.HeightAt(p.X,p.Z)-0.1f,p.Z,size,size,-1,0,0,false,0.87f,0.94f,0.92f,1);

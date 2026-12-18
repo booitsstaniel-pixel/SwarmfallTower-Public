@@ -122,13 +122,14 @@ namespace Swarmfall
         void DrawCrystalProps()
         {
             Terrain t=run.Terrain;if(!t.IsCrystal) return;
+            float px,pz;ScenePoint(out px,out pz);
             foreach(Batch b in caveProps) b.Reset();
             int n=0;
             foreach(Collider c in t.Colliders)
             {
                 int index=n++;
                 bool wall=M.Hypot(c.X,c.Z)>98;
-                if(M.Hypot(c.X-run.Player.X,c.Z-run.Player.Z)>82) continue;
+                if(M.Hypot(c.X-px,c.Z-pz)>82) continue;
                 int color=index%2;
                 if(!BlocksView(c.X,c.Z,c.R*2))
                 {
@@ -141,7 +142,7 @@ namespace Swarmfall
             foreach(Prop p in t.Props)
             {
                 int index=n++;
-                if(t.OnIce(p.X,p.Z) || Math.Abs(p.X)<2.2f || M.Hypot(p.X-run.Player.X,p.Z-run.Player.Z)<3 || M.Hypot(p.X-run.Player.X,p.Z-run.Player.Z)>65) continue;
+                if(t.OnIce(p.X,p.Z) || Math.Abs(p.X)<2.2f || M.Hypot(p.X-px,p.Z-pz)<3 || M.Hypot(p.X-px,p.Z-pz)>65) continue;
                 float s=1.2f+p.S*2;
                 CaveSprite(index%5==0?5:index%2,p.X,t.HeightAt(p.X,p.Z)-0.1f,p.Z,s,s);
             }

@@ -122,10 +122,11 @@ namespace Swarmfall
         void DrawMesaProps()
         {
             Terrain t=run.Terrain;if(!t.IsMesa)return;
+            float px,pz;ScenePoint(out px,out pz);
             foreach(Batch b in mesaProps)b.Reset();int n=0;
             foreach(Prop p in t.Props)
             {
-                int index=n++;if(M.Hypot(p.X-run.Player.X,p.Z-run.Player.Z)>70 || M.Hypot(p.X-run.Player.X,p.Z-run.Player.Z)<2.5f)continue;
+                int index=n++;if(M.Hypot(p.X-px,p.Z-pz)>70 || M.Hypot(p.X-px,p.Z-pz)<2.5f)continue;
                 int type=index%9==0?1:index%4==0?5:index%3==0?3:0;
                 float size=1.5f+p.S*2;
                 Billboard(mesaProps[type],p.X,Terrain.MesaTop(p.X,p.Z)-0.05f,p.Z,size,size,-1,0,0,false,1,0.8f,0.73f,1);

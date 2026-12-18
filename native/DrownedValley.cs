@@ -164,10 +164,11 @@ namespace Swarmfall
         void DrawValleyProps()
         {
             Terrain t=run.Terrain;if(!t.IsValley)return;
+            float px,pz;ScenePoint(out px,out pz);
             foreach(Batch b in valleyProps)b.Reset();int n=0;
             foreach(Prop p in t.Props)
             {
-                int i=n++;if(M.Hypot(p.X-run.Player.X,p.Z-run.Player.Z)>65 || M.Hypot(p.X-run.Player.X,p.Z-run.Player.Z)<3)continue;
+                int i=n++;if(M.Hypot(p.X-px,p.Z-pz)>65 || M.Hypot(p.X-px,p.Z-pz)<3)continue;
                 if(i%3!=0)continue;
                 int type=t.InValleyWater(p.X,p.Z)?3:2;
                 float size=2+p.S*2.5f;ValleySprite(type,p.X,p.Z,size,size);
