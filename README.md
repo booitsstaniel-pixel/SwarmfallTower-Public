@@ -24,6 +24,16 @@ folder you own, such as Documents, so it can update itself.
 
 Download [Swarmfall.apk](Swarmfall.apk) (about 71.3 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
 
+## Release 25
+
+Fixes two map bugs:
+
+- Bosses and other ground creatures could lose their way to you while you stood right against a tree, rock or ledge,
+  so a boss fight might never end.
+- In Crystal Caves, a hard push could squeeze you through a gap in the wall and out of the cave.
+
+Windows only for now: the Android download is still Release 23, and a Release 25 APK will follow.
+
 ## Release 24
 
 Fixes Release 23 closing with "Object reference not set to an instance of an object" as soon as it opens, on the
@@ -32,8 +42,6 @@ title screen. The Crystal Caves scenery behind the menu looked for the player be
 **If Release 23 closes on launch**, it can't reach its in-game updater. Download the new
 [`Swarmfall.exe`](Swarmfall.exe) and replace the old one, or put [`Update Swarmfall.cmd`](Update%20Swarmfall.cmd)
 next to your `Swarmfall.exe` and double-click it: it updates without opening the game. Your save is kept.
-
-Windows only for now: the Android download is still Release 23, and a Release 24 APK will follow.
 
 ## Release 23
 

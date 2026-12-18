@@ -142,13 +142,75 @@ namespace Swarmfall
                 int at=nz*MesaGrid+nx;if(!mesaWalk[at])continue;
                 nodeCandidates[count]=at;nodeDistances[count]=(x-(nx*4-120))*(x-(nx*4-120))+(z-(nz*4-120))*(z-(nz*4-120));count++;
             }
-            Array.Sort(nodeDistances,nodeCandidates,0,count);
+            Array.Sort(nodeDistances,nodeCandidates,0,count);steppedOut=false;
             for(int i=0;i<count;i++)
             {
                 int at=nodeCandidates[i];
                 if(MesaLine(x,z,at%MesaGrid*4-120,at/MesaGrid*4-120))return at;
             }
-            return found;
+            if(count==0)
+            {
+                // Deep among trees there may be no open cell nearby at all: head for the closest one on the map.
+                float best=float.MaxValue;
+                for(int at=0;at<mesaWalk.Length;at++)
+                {
+                    if(!mesaWalk[at])continue;
+                    float dx=at%MesaGrid*4-120-x,dz=at/MesaGrid*4-120-z,d=dx*dx+dz*dz;
+                    if(d<best){best=d;found=at;}
+                }
+                return found;
+            }
+            // Pressed against a rock or at a ledge, every line is refused at its first step. Look from the closest
+            // open ground instead; returning the blocked cell itself would leave the whole horde without a route.
+            int seen=count;
+            for(float reach=1;reach<=6 && seen==count;reach+=reach<2?0.5f:1)for(int i=0;i<12;i++)
+            {
+                float ox=x+M.Cos(i*M.Tau/12)*reach,oz=z+M.Sin(i*M.Tau/12)*reach;
+                if(!NavigationClear(ox,oz,0.7f) || !BodyLine(x,z,ox,oz))continue;
+                for(int k=0;k<seen;k++)
+                {
+                    int at=nodeCandidates[k];
+                    if(MesaLine(ox,oz,at%MesaGrid*4-120,at/MesaGrid*4-120)){seen=k;steppedOut=true;stepX=ox;stepZ=oz;break;}
+                }
+            }
+            return nodeCandidates[seen<count?seen:0];
+        }
+        bool steppedOut;
+        float stepX,stepZ;
+        // Whether a body can move along this short line without going through a rock: the open ground must be on its side.
+        bool BodyLine(float x,float z,float tx,float tz)
+        {
+            float dx=tx-x,dz=tz-z,len2=M.Max(0.0001f,dx*dx+dz*dz);
+            foreach(Collider c in Colliders)
+            {
+                if(c.Scenery)continue;
+                float t=M.Clamp(((c.X-x)*dx+(c.Z-z)*dz)/len2,0,1),ox=x+dx*t-c.X,oz=z+dz*t-c.Z,r=c.R+0.2f;
+                if(ox*ox+oz*oz<r*r)return false;
+            }
+            return true;
+        }
+        // Keeps only the largest connected area. A few cells between a rock and the rim can be open but cut off;
+        // routing to one of those would also leave every enemy without a route.
+        void DropPockets()
+        {
+            var area=new int[mesaWalk.Length];int best=0,bestSize=0,areas=0;
+            for(int first=0;first<mesaWalk.Length;first++)
+            {
+                if(!mesaWalk[first]||area[first]!=0)continue;
+                int head=0,tail=0;mesaQueue[tail++]=first;area[first]=++areas;
+                while(head<tail)
+                {
+                    int at=mesaQueue[head++],bit=0;
+                    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)
+                    {
+                        if(i==0&&j==0)continue;if((navLinks[at]&(1<<bit++))==0)continue;
+                        int to=at+j*MesaGrid+i;if(area[to]!=0)continue;
+                        area[to]=areas;mesaQueue[tail++]=to;
+                    }
+                }
+                if(tail>bestSize){bestSize=tail;best=areas;}
+            }
+            for(int at=0;at<mesaWalk.Length;at++)if(area[at]!=best)mesaWalk[at]=false;
         }
         public string NavigationDebug(float x,float z)
         {
@@ -180,6 +242,7 @@ namespace Swarmfall
                         if(MesaLine(cx*4-120,cz*4-120,nx*4-120,nz*4-120,3))navLinks[at]|=(byte)mask;
                     }
                 }
+                DropPockets();
             }
             int target=tx==routeTargetX && tz==routeTargetZ?mesaTarget:MesaNode(tx,tz);
             routeTargetX=tx;routeTargetZ=tz;
@@ -204,6 +267,9 @@ namespace Swarmfall
                 }
             }
             int start=MesaNode(x,z),bestNode=start;
+            // Step clear of the rock first; from there the normal route works.
+            bool stepOut=steppedOut && M.Hypot(stepX-x,stepZ-z)>0.05f;
+            float outX=stepX,outZ=stepZ;
             int sx=(int)M.Clamp((float)Math.Round((x+120)/4),0,60),sz=(int)M.Clamp((float)Math.Round((z+120)/4),0,60),candidateCount=0;
             for(int j=-3;j<=3;j++)for(int i=-3;i<=3;i++)
             {
@@ -219,6 +285,13 @@ namespace Swarmfall
                 if(MesaLine(x,z,at%MesaGrid*4-120,at/MesaGrid*4-120)){bestNode=at;break;}
             }
             wx=(bestNode%MesaGrid)*4-120;wz=(bestNode/MesaGrid)*4-120;
+            // The last stretch to a target no node can see (it is against a rock or a ledge): walk straight at it.
+            if(bestNode==target)
+            {
+                float left=M.Hypot(tx-x,tz-z);
+                if(M.Hypot(wx-x,wz-z)<1.2f || left<M.Hypot(tx-wx,tz-wz)+0.5f){wx=tx;wz=tz;stepOut=false;}
+            }
+            if(stepOut){wx=outX;wz=outZ;}
             return true;
         }
     }

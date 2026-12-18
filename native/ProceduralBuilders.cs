@@ -33,6 +33,7 @@ namespace Swarmfall
                 float y=HeightAt(x,z);
                 Colliders.Add(new Collider { X=x,Z=z,R=3,Base=y-3,Top=y+9+rng.Next()*8,Tall=true });
             }
+            SealMineWalls();
             Props.RemoveAll(p=>LayoutClearance(p.X,p.Z)<2);
             foreach(Prop p in Props)p.Glow=false;
         }
@@ -93,6 +94,19 @@ namespace Swarmfall
             }
             Props.RemoveAll(p=>M.Hypot(p.X,p.Z)<12 || RoadClearance(p.X,p.Z)>1);
             foreach(Prop p in Props){p.Y=HeightAt(p.X,p.Z);p.Glow=false;}
+        }
+        // Two columns that only touch corner to corner leave a gap a hair narrower than the player, and a hard push
+        // squeezes through it and out of the cave. A slim column fills each of those gaps.
+        void SealMineWalls()
+        {
+            int walls=Colliders.Count;
+            for(int i=0;i<walls;i++)for(int k=i+1;k<walls;k++)
+            {
+                Collider a=Colliders[i],b=Colliders[k];
+                if(Math.Abs(Math.Abs(a.X-b.X)-5)>0.1f || Math.Abs(Math.Abs(a.Z-b.Z)-5)>0.1f)continue;
+                if(Colliders.FindIndex(0,walls,c=>(Math.Abs(c.X-a.X)<0.1f && Math.Abs(c.Z-b.Z)<0.1f) || (Math.Abs(c.X-b.X)<0.1f && Math.Abs(c.Z-a.Z)<0.1f))>=0)continue;
+                Colliders.Add(new Collider { X=(a.X+b.X)*0.5f,Z=(a.Z+b.Z)*0.5f,R=1.2f,Base=M.Min(a.Base,b.Base),Top=M.Min(a.Top,b.Top),Tall=true });
+            }
         }
         public void ProjectToLayout(ref float x,ref float z,float margin)
         {

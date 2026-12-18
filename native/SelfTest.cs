@@ -108,7 +108,7 @@ namespace Swarmfall
                 // Test drivers follow the same walkable routes as ground creatures.
                 // Direct steering cannot traverse the new mine walls and Mesa causeways.
                 Terrain terrain=run.Terrain;
-                if((terrain.IsMesa || terrain.LayoutVersion>0) && d>12)
+                if((terrain.IsMesa || terrain.LayoutVersion>0) && d>2.5f)
                 {
                     if(routeTerrain!=terrain || frame>=routeFrame || M.Hypot(goalX-goalLastX,goalZ-goalLastZ)>3)
                     {
@@ -211,6 +211,7 @@ namespace Swarmfall
             ok &= CheckReactions(report);
             ok &= CheckDifficulty(report);
             ok &= CheckBalanceRules(report);
+            ok &= CheckRoutes(report);
             ok &= CheckSurvival(report);
             ok &= CheckSettingsAndRunSave(report);
             ok &= CheckUpdater(report);
@@ -937,6 +938,65 @@ namespace Swarmfall
             }
             report.AppendLine("--- Title: options file, Continue Run save and load " + (ok ? "ok" : "FAILED"));
             return ok;
+        }
+
+        // Ground creatures must reach a player standing against a rock, and cave walls must hold the player in.
+        internal static bool CheckRoutes(StringBuilder report)
+        {
+            bool ok = true;
+            ok &= Expect(WalksTo(new Terrain(1968548809, Data.Biomes[1], 1), 67.3f, 45.9f, 76.2f, 64.1f), "a boss should reach a player beside a Moss Vault tree", report);
+            ok &= Expect(WalksTo(new Terrain(3435879112, Data.Biomes[3], 1), -54.9f, -22.9f, -27.8f, -12), "a boss should reach a player at an Arid Mesas ledge", report);
+            for (uint seed = 1; seed <= 10; seed++) ok &= Expect(CaveSealed(new Terrain(seed * 7919, Data.Biomes[0], 1)), "the Crystal Caves walls should have no gaps (seed " + seed * 7919 + ")", report);
+            return ok;
+        }
+
+        // Walks a boss-sized body along the routes ground enemies use, for up to a minute.
+        static bool WalksTo(Terrain terrain, float x, float z, float tx, float tz)
+        {
+            float wx = tx, wz = tz;
+            for (int f = 0; f < 3600; f++)
+            {
+                if (M.Hypot(tx - x, tz - z) < 3) return true;
+                if (f % 12 == 0 || M.Hypot(wx - x, wz - z) < 0.7f) terrain.MesaRoute(x, z, tx, tz, out wx, out wz);
+                float dx = wx - x, dz = wz - z, d = M.Max(0.01f, M.Hypot(dx, dz)), y = terrain.HeightAt(x, z);
+                x += dx / d * 4 / 60f;
+                z += dz / d * 4 / 60f;
+                terrain.PushOut(ref x, ref z, 1.2f, y);
+            }
+            return false;
+        }
+
+        // Floods the open floor from the first room in quarter-unit steps. The body is 0.3 wide, slimmer than the
+        // player's 0.55, because being shoved can squeeze the player through a gap that is slightly too small.
+        static bool CaveSealed(Terrain terrain)
+        {
+            const int Size = 800;
+            var taken = new bool[Size * Size];
+            foreach (Collider c in terrain.Colliders)
+            {
+                float r = c.R + 0.3f;
+                for (int j = (int)((c.Z - r + 100) * 4); j <= (c.Z + r + 100) * 4; j++)
+                    for (int i = (int)((c.X - r + 100) * 4); i <= (c.X + r + 100) * 4; i++)
+                        if (i >= 0 && j >= 0 && i < Size && j < Size && M.Hypot(i * 0.25f - 100 - c.X, j * 0.25f - 100 - c.Z) < r) taken[j * Size + i] = true;
+            }
+            var open = new Queue<int>();
+            LayoutRoom room = terrain.Rooms[0];
+            open.Enqueue((int)((room.Z + 100) * 4) * Size + (int)((room.X + 100) * 4));
+            while (open.Count > 0)
+            {
+                int at = open.Dequeue();
+                if (taken[at]) continue;
+                taken[at] = true;
+                float x = at % Size * 0.25f - 100, z = at / Size * 0.25f - 100;
+                // Past here the outer rim is the wall.
+                if (M.Hypot(x, z) > 84) continue;
+                if (terrain.LayoutClearance(x, z) < -9.5f) return false;
+                open.Enqueue(at - 1);
+                open.Enqueue(at + 1);
+                open.Enqueue(at - Size);
+                open.Enqueue(at + Size);
+            }
+            return true;
         }
 
         static bool CheckSurvival(StringBuilder report)
