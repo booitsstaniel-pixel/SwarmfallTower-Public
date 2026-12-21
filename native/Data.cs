@@ -527,7 +527,7 @@ namespace Swarmfall
             new EnemyDef { Id = "skitter", Name = "Skitter", Elem = "basic", Hp = 13, Speed = 3.6f, Dmg = 7, Size = 1.3f, Xp = 2, Might = 55, Focus = 45, Armor = 45, Will = 40, Cost = 1, Tier = 1, Art = new Art { BodyX = 5, BodyY = 4, Head = 5, Ears = "horn", Main = 0xa58a6a, Accent = 0xe9d6a0, Angry = true } },
             new EnemyDef { Id = "sporeling", Name = "Sporel", Elem = "leaf", Hp = 18, Speed = 3.1f, Dmg = 8, Size = 1.5f, Xp = 3, Might = 45, Focus = 55, Armor = 45, Will = 50, Cost = 1.5f, Tier = 2, Art = new Art { BodyX = 5, BodyY = 5, Head = 5, Ears = "leaf", Main = 0x5fa642, Accent = 0xd77ad0, Angry = true } },
             new EnemyDef { Id = "wisp", Name = "Wisp", Elem = "spirit", Hp = 16, Speed = 4.2f, Dmg = 8, Size = 1.4f, Xp = 3, Might = 40, Focus = 60, Armor = 35, Will = 55, Cost = 1.5f, Tier = 2, Flags = Flag.Flying, Art = new Art { BodyX = 5, BodyY = 5, Head = 5, Ears = "point", Legs = 0, Main = 0x6a4bb5, Accent = 0xc58cff, Angry = true } },
-            new EnemyDef { Id = "batling", Name = "Batling", Elem = "basic", Hp = 12, Speed = 5.4f, Dmg = 6, Size = 1.5f, Xp = 3, Might = 50, Focus = 50, Armor = 40, Will = 45, Cost = 1.5f, Tier = 2, Flags = Flag.Flying, Art = new Art { BodyX = 4, BodyY = 4, Head = 4, Ears = "point", Wings = true, Legs = 0, Main = 0x4e5fc4, Accent = 0xb36bd8, Angry = true } },
+            new EnemyDef { Id = "batling", Name = "Batling", Elem = "sky", Hp = 12, Speed = 5.4f, Dmg = 6, Size = 1.5f, Xp = 3, Might = 50, Focus = 50, Armor = 40, Will = 45, Cost = 1.5f, Tier = 2, Flags = Flag.Flying, Art = new Art { BodyX = 4, BodyY = 4, Head = 4, Ears = "point", Wings = true, Legs = 0, Main = 0x4e5fc4, Accent = 0xb36bd8, Angry = true } },
             new EnemyDef { Id = "spitter", Name = "Spitter", Elem = "water", Hp = 22, Speed = 2.7f, Dmg = 11, Size = 1.7f, Xp = 5, Might = 45, Focus = 60, Armor = 40, Will = 50, Cost = 3, Tier = 2, Flags = Flag.Shooter, Art = new Art { BodyX = 6, BodyY = 5, Head = 5, Ears = "fin", Main = 0x3b8cc4, Accent = 0xf7d54a, Angry = true } },
             new EnemyDef { Id = "ramhorn", Name = "Ramhorn", Elem = "fire", Hp = 42, Speed = 3, Dmg = 16, Size = 2, Xp = 7, Might = 55, Focus = 60, Armor = 50, Will = 40, Cost = 4, Tier = 3, Flags = Flag.Charger, Art = new Art { BodyX = 7, BodyY = 5, Head = 5, Ears = "horn", Tail = true, Main = 0xc4493b, Accent = 0xffb03b, Angry = true } },
             new EnemyDef { Id = "shockling", Name = "Shockling", Elem = "volt", Hp = 30, Speed = 4.6f, Dmg = 12, Size = 1.6f, Xp = 5, Might = 45, Focus = 60, Armor = 45, Will = 50, Cost = 3, Tier = 4, Art = new Art { BodyX = 5, BodyY = 5, Head = 5, Ears = "point", Tail = true, Main = 0xe8c02e, Accent = 0x5a3b1a, Angry = true } },
@@ -610,7 +610,7 @@ namespace Swarmfall
             all.Add(FromEnemy("spitter", "Sniper", "Sprays slowing bubbles from a safe distance.", "bubble-burst", 42, 72, 90, 42, 54, 0, "runs", 3, "Play 3 runs."));
             all.Add(FromEnemy("sporeling", "Spreader", "Surrounds itself with a slowing cloud and heals as it goes.", "spore-cloud", 42, 64, 100, 46, 58, 1, "bestLevel", 15, "Reach level 15 in a run."));
             all.Add(FromEnemy("wisp", "Curser", "Curses the ground under single targets for heavy damage.", "hex-smite", 38, 76, 85, 40, 56, 0, "caught", 3, "Catch 3 wild creatures."));
-            all.Add(FromEnemy("batling", "Screamer", "Fragile, but its wide scream stuns everything close.", "screech", 50, 64, 80, 42, 54, 0.5f, "bestLevel", 25, "Reach level 25 in a run."));
+            all.Add(FromEnemy("batling", "Windcaller", "A fluffy fishing bat that skims the water on blue wings. Its drooping jowls flutter as it scatters nearby enemies with a burst of wind.", "gust", 50, 64, 80, 42, 54, 0.5f, "bestLevel", 25, "Reach level 25 in a run."));
             all.Add(FromEnemy("ramhorn", "Bruiser", "Sweeps wide cones of flame at close range.", "fire-fan", 70, 56, 115, 50, 34, 0, "guardians", 3, "Beat 3 guardians."));
             all.Add(FromEnemy("shockling", "Striker", "Hits everything in a straight line with lightning.", "arc-lance", 52, 70, 90, 42, 46, 0, "evolutions", 6, "Evolve 6 times."));
             all.Add(FromEnemy("brute", "Juggernaut", "Enormous and slow to kill, lobbing explosive boulders.", "boulder-lob", 74, 36, 170, 68, 44, 0, "wins", 1, "Clear the tower once."));
@@ -674,7 +674,7 @@ namespace Swarmfall
             { "spitter", new[] { "bubble-burst", "surge", "droplet" } },
             { "sporeling", new[] { "spore-cloud", "seed-bomb", "thorn-orbit" } },
             { "wisp", new[] { "hex-smite", "hex", "wail" } },
-            { "batling", new[] { "screech", "quick-jab" } },
+            { "batling", new[] { "gust", "wind-blade", "swoop" } },
             { "ramhorn", new[] { "flame-claw", "flare-charge", "fire-fan" } },
             { "shockling", new[] { "arc-lance", "zip-jab", "chain-lightning" } },
             { "brute", new[] { "boulder-lob", "rockslide", "shard-orbit" } },

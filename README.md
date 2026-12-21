@@ -22,7 +22,11 @@ folder you own, such as Documents, so it can update itself.
 
 ## Android
 
-Download [Swarmfall.apk](Swarmfall.apk) (about 71.3 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
+Download [Swarmfall.apk](Swarmfall.apk) (about 71.9 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
+
+## Release 26
+
+Batling now has 48 painted animation frames, Sky typing, and Gust as its starting move. The Windows ZIP and Android APK were built locally from the same release source. Android version 0.1.26 uses the same signing key as the previous APK.
 
 ## Release 25
 
@@ -32,7 +36,7 @@ Fixes two map bugs:
   so a boss fight might never end.
 - In Crystal Caves, a hard push could squeeze you through a gap in the wall and out of the cave.
 
-Windows only for now: the Android download is still Release 23, and a Release 25 APK will follow.
+Release 26 also brings these fixes to Android.
 
 ## Release 24
 
