@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Swarmfall
 {
-    enum EncKind { Chest, Cursed, TradeAltar, Risk, Charge, Fossil, Pod, Merchant, Machine, Stone }
+    enum EncKind { Chest, Cursed, TradeAltar, Risk, Charge, Fossil, Pod, Merchant, Machine, Stone, Bounty }
 
     sealed class Encounter
     {
@@ -52,6 +52,11 @@ namespace Swarmfall
         {
             var rng = new SeededRandom(seed ^ 0x9e37);
             Items.Clear();
+            if (run.Arena)
+            {
+                PopulateArena(rng);
+                return;
+            }
             for (int k = 0; k < 6; k++)
             {
                 Encounter c = Place(EncKind.Chest, rng);
@@ -77,6 +82,42 @@ namespace Swarmfall
         public void MarkStoneUsed()
         {
             foreach (Encounter o in Items) if (o.Type == EncKind.Stone) o.Used = true;
+        }
+
+        void PopulateArena(SeededRandom rng)
+        {
+            Items.Add(new Encounter { Type = EncKind.Stone, Y = run.Terrain.HeightAt(0,0) });
+            // The inner ring stays clear of biome hazards. Seeded positions keep save indices stable.
+            EncKind[] stations = { EncKind.Charge, EncKind.Fossil, EncKind.Risk, EncKind.Merchant, EncKind.Machine };
+            int count = 4 + (run.Zone % 2 == 0 ? 1 : 0);
+            float angle = rng.Next() * M.Tau;
+            for (int k = 0; k < count; k++)
+            {
+                float a = angle + M.Tau * k / count;
+                float x = M.Cos(a) * 12, z = M.Sin(a) * 12;
+                EncKind type = k < 3 ? EncKind.Chest : stations[(run.Zone - 1 + k - 3) % stations.Length];
+                Items.Add(new Encounter { Type = type, X = x, Z = z, Y = run.Terrain.HeightAt(x,z),
+                    Cost = type == EncKind.Chest && k > 0 ? 4 + run.Zone * 2 : 0 });
+            }
+        }
+
+        public bool AtGate { get { Encounter o = Nearest(); return o != null && o.Type == EncKind.Stone; } }
+
+        public void CloseArena()
+        {
+            for (int i = 0; i < Placed; i++) Items[i].Used = true;
+        }
+
+        public void DropBounty(float x, float z)
+        {
+            // Flying foes can die over pits. The portal must have its own interaction space.
+            if (!run.Terrain.ValidPlacement(x,z,2) || M.Hypot(x,z) < 6)
+            {
+                x = 7;
+                z = 0;
+            }
+            Items.Add(new Encounter { Type = EncKind.Bounty, X = x, Z = z, Y = run.Terrain.HeightAt(x,z) });
+            run.Vfx.RingFx(x,run.Terrain.HeightAt(x,z),z,2,0xffd24a,0.8f,0.18f);
         }
 
         public void DropChest(float x, float z)
@@ -121,7 +162,8 @@ namespace Swarmfall
                 case EncKind.Fossil: return "E: explore the Dig Site (costs max HP)";
                 case EncKind.Merchant: return "E: browse Boarder's stall";
                 case EncKind.Machine: return "E: Fusion Pedestal - fuse two max-level moves";
-                case EncKind.Stone: return "E: Guardian Stone - challenge the guardian now";
+                case EncKind.Bounty: return "E: collect boss item";
+                case EncKind.Stone: return run.Arena ? "E: Gate Obelisk - end looting and summon now" : "E: Guardian Stone - challenge the guardian now";
                 default: return "";
             }
         }
@@ -135,6 +177,23 @@ namespace Swarmfall
             Vfx vfx = run.Vfx;
             switch (o.Type)
             {
+                case EncKind.Bounty:
+                    o.Used = true;
+                    var rewards = Upgrades.RollItemCards(run.Player, 1, 1);
+                    if (rewards.Count == 0) rewards = Upgrades.RollItemCards(run.Player, 1, 0);
+                    if (rewards.Count > 0)
+                    {
+                        rewards[0].Run();
+                        hud.Toast(rewards[0].Title + " - " + rewards[0].Tag);
+                    }
+                    else
+                    {
+                        run.Money += 30;
+                        hud.Toast("All items at maximum: +30 gold");
+                    }
+                    audio.LevelUp();
+                    vfx.Burst(o.X, o.Y + 1, o.Z, 0xffd24a, 26, 7);
+                    break;
                 case EncKind.Chest:
                     if (run.Money < o.Cost)
                     {

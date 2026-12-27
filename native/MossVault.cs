@@ -44,7 +44,8 @@ namespace Swarmfall
         static uint LoadWorldTexture(string name,bool repeat=true)
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","icons",name+".png");
-            using (Stream s = File.Exists(path) ? File.OpenRead(path) : Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/"+name+".png"))
+            using (Stream s = File.Exists(path) ? File.OpenRead(path) : (Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/"+name+".png")
+                ?? Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/"+name+".jpg")))
             {
                 if(s==null) throw new FileNotFoundException("Missing environment material",name);
                 Pixels p=Platform.Decode(s,name);

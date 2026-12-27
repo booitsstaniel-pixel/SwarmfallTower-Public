@@ -6,7 +6,7 @@ namespace Swarmfall
     // All tuning lives here, so new creatures, moves and floors need no engine changes.
     static class Flag
     {
-        public const int Flying = 1, Shooter = 2, Charger = 4, Elite = 8, Boss = 16, Wild = 32, Downed = 64, Captive = 128, Treasure = 256;
+        public const int Flying = 1, Shooter = 2, Charger = 4, Elite = 8, Boss = 16, Wild = 32, Downed = 64, Captive = 128, Treasure = 256, Giant = 512;
     }
 
     enum Kind { Bolt, Barrage, Boomerang, Nova, Cone, Beam, Lob, Smite, Vortex, Orbit, Aura, Fusion, Lance, Charge }
@@ -207,7 +207,7 @@ namespace Swarmfall
         public bool Mul;
     }
 
-    enum GameMode { Classic, Survival }
+    enum GameMode { Classic, Survival, ArenaRush }
 
     sealed class Difficulty
     {
@@ -323,16 +323,26 @@ namespace Swarmfall
         // The first-launch window offers these, in this order (user, 2026-11-05).
         static readonly Partner[] Starters =
         {
-            // Names, types and sprites approved by the user; drawn sheets from Codex. Stats, move, challenge and
-            // signature fusion were proposed by Claude and approved by the user on 2026-11-05.
-            new Partner { Id = "chichar", Name = "Chichar", ChallengeCounter = "kills", ChallengeTarget = 300, ChallengeText = "Get 300 knockouts in total.", Role = "Trickster", Blurb = "A tiny fan-eared marmoset that grows into a lean, fanged loris.", Elem = "volt", Move = "skyfall", MaxHp = 95, Might = 48, Focus = 76, Armor = 42, Will = 50,
-                Art = new Art { BodyX = 4, BodyY = 4, Head = 5, Ears = "round", Tail = true, Main = 0xe2c27a, Accent = 0x7a4ab0, Belly = 0xf0dcae },
+            new Partner { Id = "coanitzo", Name = "Coanitzo", ChallengeCounter = "kills", ChallengeTarget = 300,
+                ChallengeText = "Get 300 knockouts in total.", Role = "Cloud leaper",
+                Blurb = "Its fluffy coat traps air, letting it float briefly after a jump.",
+                Elem = "sky", Move = "wind-blade", MaxHp = 95, Might = 48, Focus = 76, Armor = 42, Will = 50,
+                Art = new Art { BodyX = 5, BodyY = 4, Head = 5, Ears = "point", Legs = 4, Tail = true,
+                    Main = 0xf6eee2, Accent = 0xc5bfce, Belly = 0xfff8ed },
                 Evolutions = new[]
                 {
-                    new Stage { Id = "bijiban", Name = "Bijiban", Level = 16, Scale = 1.2f, Gain = "+25 max HP, +5 armor, +5 will, +6 focus and +5% attack speed", Stats = new[] { S("maxHp", 25), S("armor", 5), S("will", 5), S("focus", 6), X("haste", 0.05f) },
-                        Art = new Art { BodyX = 5, BodyY = 6, Head = 5, Ears = "round", Tail = true, Main = 0xd8b46a, Accent = 0x7a4ab0, Belly = 0xecd4a0 } },
-                    new Stage { Id = "chamzahar", Name = "Chamzahar", Level = 36, Scale = 1.5f, AddElem = "venom", Gain = "Gains Toxic type, +50 max HP, +10 armor, +10 will, +6 focus and +9 might", Stats = new[] { S("maxHp", 50), S("armor", 10), S("will", 10), S("focus", 6), S("might", 9) },
-                        Art = new Art { BodyX = 6, BodyY = 8, Head = 6, Ears = "round", Tail = true, Main = 0xc8a060, Accent = 0x6a3aa0, Belly = 0xe0c890, Angry = true } },
+                    new Stage { Id = "rafagato", Name = "Rafagato", Level = 16, Scale = 1.2f,
+                        Blurb = "Charcoal bands darken its rising cloud fur as it grows into a stronger leaper.",
+                        Gain = "+25 max HP, +5 armor, +5 will, +6 focus and +5% attack speed",
+                        Stats = new[] { S("maxHp", 25), S("armor", 5), S("will", 5), S("focus", 6), X("haste", 0.05f) },
+                        Art = new Art { BodyX = 6, BodyY = 5, Head = 5, Ears = "point", Legs = 4, Tail = true,
+                            Main = 0xf2e9dc, Accent = 0x56525d, Belly = 0xfff6e9 } },
+                    new Stage { Id = "borrasccoa", Name = "Borrasccoa", Level = 36, Scale = 1.5f, AddElem = "volt",
+                        Blurb = "Lightning lights the tips of its black storm coat as it bounds through open air.",
+                        Gain = "Gains Volt type, +50 max HP, +10 armor, +10 will, +6 focus and +9 might",
+                        Stats = new[] { S("maxHp", 50), S("armor", 10), S("will", 10), S("focus", 6), S("might", 9) },
+                        Art = new Art { BodyX = 8, BodyY = 6, Head = 6, Ears = "point", Legs = 4, Tail = true,
+                            Main = 0x28272b, Accent = 0xf2d994, Belly = 0x3b383b, Angry = true } },
                 } },
             new Partner { Id = "fugiri", Name = "Fugiri", ChallengeCounter = "guardians", ChallengeTarget = 2, ChallengeText = "Beat 2 guardians.", Role = "Drifter", Blurb = "Timid little puffer fish that hardens into a spiked metal sphere.", Elem = "water", Move = "droplet", MaxHp = 100, Might = 44, Focus = 58, Armor = 64, Will = 50,
                 Art = new Art { BodyX = 8, BodyY = 7, Head = 6, Legs = 0, Tail = true, Main = 0x2c2c6e, Accent = 0xf0c040, Belly = 0xf0e8c8 },
@@ -352,6 +362,19 @@ namespace Swarmfall
                         Art = new Art { BodyX = 10, BodyY = 7, Head = 7, Ears = "point", Legs = 4, Tail = true, Main = 0x29263e, Accent = 0x6555e0, Belly = 0xb8b5b0 } },
                 } },
         };
+
+            // Names, types and sprites approved by the user; drawn sheets from Codex. Stats, move, challenge and
+            // signature fusion were proposed by Claude and approved by the user on 2026-11-05.
+        static readonly Partner Chichar =
+            new Partner { Id = "chichar", Name = "Chichar", ChallengeCounter = "kills", ChallengeTarget = 300, ChallengeText = "Get 300 knockouts in total.", Role = "Trickster", Blurb = "A tiny fan-eared marmoset that grows into a lean, fanged loris.", Elem = "volt", Move = "skyfall", MaxHp = 95, Might = 48, Focus = 76, Armor = 42, Will = 50,
+                Art = new Art { BodyX = 4, BodyY = 4, Head = 5, Ears = "round", Tail = true, Main = 0xe2c27a, Accent = 0x7a4ab0, Belly = 0xf0dcae },
+                Evolutions = new[]
+                {
+                    new Stage { Id = "bijiban", Name = "Bijiban", Level = 16, Scale = 1.2f, Gain = "+25 max HP, +5 armor, +5 will, +6 focus and +5% attack speed", Stats = new[] { S("maxHp", 25), S("armor", 5), S("will", 5), S("focus", 6), X("haste", 0.05f) },
+                        Art = new Art { BodyX = 5, BodyY = 6, Head = 5, Ears = "round", Tail = true, Main = 0xd8b46a, Accent = 0x7a4ab0, Belly = 0xecd4a0 } },
+                    new Stage { Id = "chamzahar", Name = "Chamzahar", Level = 36, Scale = 1.5f, AddElem = "venom", Gain = "Gains Toxic type, +50 max HP, +10 armor, +10 will, +6 focus and +9 might", Stats = new[] { S("maxHp", 50), S("armor", 10), S("will", 10), S("focus", 6), S("might", 9) },
+                        Art = new Art { BodyX = 6, BodyY = 8, Head = 6, Ears = "round", Tail = true, Main = 0xc8a060, Accent = 0x6a3aa0, Belly = 0xe0c890, Angry = true } },
+                } };
 
         static readonly Partner Toyat =
             new Partner { Id = "golem-stage-i", Name = "Toyat", ChallengeCounter = "evolutions", ChallengeTarget = 3, ChallengeText = "Evolve 3 times.", Role = "Guardian", Blurb = "A little stone sprite bound by vines that grows into a living temple.", Elem = "stone", Move = "pebble-shot", MaxHp = 115, Might = 58, Focus = 44, Armor = 64, Will = 50, Regen = 0.6f,
@@ -501,7 +524,7 @@ namespace Swarmfall
                         Art = new Art { BodyX = 10, BodyY = 6, Head = 6, Ears = "round", Legs = 4, Tail = true, Main = 0x8a6a3a, Accent = 0xf0c040, Belly = 0xb08850, Angry = true } },
                 } };
 
-        public static readonly string[] FormerStarters = { "burrowkit", "golem-stage-i" };
+        public static readonly string[] FormerStarters = { "burrowkit", "golem-stage-i", "chichar" };
 
         // What a captured ally gives you, by its element.
         public static AllyBonus AllyBonusFor(string elem)
@@ -606,6 +629,7 @@ namespace Swarmfall
             all.Add(Shumako);
             all.Add(Bachibebi);
             all.Add(Porkcelin);
+            all.Add(Chichar);
             all.Add(FromEnemy("skitter", "Scrapper", "A nimble pest that darts around throwing quick jabs.", "quick-jab", 68, 42, 95, 54, 46, 0, "kills", 500, "Get 500 knockouts in total."));
             all.Add(FromEnemy("spitter", "Sniper", "Sprays slowing bubbles from a safe distance.", "bubble-burst", 42, 72, 90, 42, 54, 0, "runs", 3, "Play 3 runs."));
             all.Add(FromEnemy("sporeling", "Spreader", "Surrounds itself with a slowing cloud and heals as it goes.", "spore-cloud", 42, 64, 100, 46, 58, 1, "bestLevel", 15, "Reach level 15 in a run."));

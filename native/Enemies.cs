@@ -84,17 +84,20 @@ namespace Swarmfall
             EnemyDef def = Kinds[k];
             int i = Count++;
             int flags = def.Flags | extraFlags;
+            // Giants share the original kind and its directional sheet. Only this instance changes.
+            bool giant = (flags & Flag.Giant) != 0;
             bool elite = (flags & Flag.Elite) != 0;
-            float scale = elite ? 1.35f : 1;
+            float scale = giant ? 6f / def.Size : elite ? 1.35f : 1;
             float hp = def.Hp * hpMult * (elite ? 4 : 1);
             X[i] = x;
             Z[i] = z;
             Y[i] = run.Terrain.HeightAt(x, z);
             Hp[i] = MaxHp[i] = hp;
             Speed[i] = def.Speed * M.Range(0.9f, 1.1f) * (elite ? 0.92f : 1) * (run.Director != null && (flags & Flag.Boss) == 0 ? run.Director.SwarmSpeed : 1);
+            if (giant) Speed[i] = 3.2f;
             Hgt[i] = def.Size * scale;
             Radius[i] = def.Size * scale * 0.34f;
-            Dmg[i] = def.Dmg * (elite ? 1.4f : 1);
+            Dmg[i] = giant ? 20 : def.Dmg * (elite ? 1.4f : 1);
             Lvl[i] = Data.EnemyLevel(dmgMult);
             // Higher-level enemies are tougher too to keep pace with your level in the damage formula.
             Hp[i] = MaxHp[i] = hp * (float)Math.Sqrt(Data.LevelFactor(Lvl[i]) / Data.LevelFactor(1));
@@ -109,7 +112,7 @@ namespace Swarmfall
             DirX[i] = DirZ[i] = 0;RouteT[i]=RouteMode[i]=0;
             State[i] = 0;
             StateT[i] = 0;
-            Xp[i] = def.Xp * (elite ? 5 : 1);
+            Xp[i] = giant ? 60 : def.Xp * (elite ? 5 : 1);
             Hover[i] = (flags & Flag.Flying) != 0 ? 1.6f : 0;
             if(run.Terrain.LayoutVersion>0 && !run.Terrain.IsMesa && Hover[i]<=0){run.Terrain.PushOut(ref X[i],ref Z[i],Radius[i]);Y[i]=run.Terrain.HeightAt(X[i],Z[i]);}
             if(run.Terrain.IsMesa)

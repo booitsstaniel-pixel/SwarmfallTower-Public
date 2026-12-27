@@ -18,7 +18,7 @@ namespace Swarmfall
     static class Updater
     {
         // Raise this by one for every public release.
-        public const int Release = 26;
+        public const int Release = 28;
         public const string DefaultSource = "https://raw.githubusercontent.com/booitsstaniel-pixel/SwarmfallTower-Public/main/";
 
         public static string Source = DefaultSource;
@@ -189,13 +189,17 @@ namespace Swarmfall
             using (Stream stream = response.GetResponseStream())
             using (var memory = new MemoryStream())
             {
-                var buffer = new byte[65536];
+                // A tiny manifest and a game binary need separate limits. Enforce the advertised
+            // length while streaming so an oversized transfer never reaches the swap.
+            const long maxGameBytes = 128L * 1024 * 1024;
+            long limit = expected.HasValue ? Math.Min(expected.Value, maxGameBytes) : 16384;
+            var buffer = new byte[65536];
                 int read;
                 while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
+                    if (read > limit - memory.Length) throw new InvalidDataException("Update exceeds its declared or supported size. Download the latest build from the Atlas.");
                     memory.Write(buffer, 0, read);
                     if (expected.HasValue && expected.Value > 0) Progress = Math.Min(1f, (float)memory.Length / expected.Value);
-                    if (memory.Length > 64L * 1024 * 1024) throw new InvalidDataException("The download was far larger than expected, so it was stopped.");
                 }
                 return memory.ToArray();
             }

@@ -4,7 +4,7 @@ namespace Swarmfall
 {
     sealed partial class Terrain
     {
-        public float BoundaryStart { get { return IsCrystal?92:102; } }
+        public float BoundaryStart { get { return Compact ? RushRadius : IsCrystal?92:102; } }
         public float BoundaryRise(float radius)
         {
             return 6*M.Smoothstep(0,3.5f,radius-BoundaryStart);

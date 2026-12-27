@@ -393,7 +393,7 @@ namespace Swarmfall
             float wz = (az + bz + cz) / 3f * s - Terrain.Half;
             float r = M.Hypot(wx, wz);
             float shade = t.Shades[az * n + ax];
-            Col baseCol = new Col(shade, shade, shade).Lerp(rim, M.Smoothstep(Terrain.ArenaRadius - 3, Terrain.ArenaRadius + 2, r));
+            Col baseCol = new Col(shade, shade, shade).Lerp(rim, M.Smoothstep((t.Compact ? Terrain.RushRadius : Terrain.ArenaRadius) - 3, (t.Compact ? Terrain.RushRadius : Terrain.ArenaRadius) + 2, r));
             Col lit = Tint(baseCol, Light(t.Biome, nx, ny, nz)).Mul(1.25f);
             SetColor(lit);
             GroundVertex(t, ax, az, repeat);
@@ -687,6 +687,7 @@ namespace Swarmfall
                 switch (o.Type)
                 {
                     // Chests a little smaller and the two altars bigger (user, 2026-12-10).
+                    case EncKind.Bounty: frame = chestFrame; size = 2.6f; break;
                     case EncKind.Chest: frame = chestFrame; size = 1.85f; break;
                     case EncKind.Cursed: frame = cursedFrame; size = 1.85f; break;
                     case EncKind.TradeAltar: frame = tradeFrame; size = 3.8f; break;
@@ -718,6 +719,12 @@ namespace Swarmfall
                 else if (BlocksView(o.X, o.Z, size)) Billboard(ghosts[Atlas.PageOf(frame)], o.X, o.Y - size * 0.1f, o.Z, size, size, frame, 0, 0, false, spriteLight.R, spriteLight.G, spriteLight.B, GhostAlpha);
                 else Sprite(o.X, o.Y - size * 0.1f, o.Z, size, size, frame, false, 0, o.Type == EncKind.Chest && o.Cost == 0 ? 2 : 0); // free chests: gold outline
                 Shadow(o.X, o.Y, o.Z, size * 0.4f);
+                if (run.Arena && o.Type == EncKind.Stone)
+                {
+                    RingBand(o.X, o.Y, o.Z, 3.2f, 0.055f, new Col(0xa487ff), 0.85f, 0.1f);
+                    RingBand(o.X, o.Y, o.Z, 1 + 2.2f * run.Director.T / Director.ArenaSeconds, 0.08f, new Col(0xffde90), 0.9f, 0);
+                }
+                if (o.Type == EncKind.Bounty) RingBand(o.X, o.Y, o.Z, 1.5f, 0.10f, new Col(0xffd24a), 0.85f, 0.18f);
                 if (o.Type == EncKind.Charge) RingBand(o.X, o.Y, o.Z, Encounters.ChargeRingRadius, 0.05f + o.ChargeT * 0.2f, new Col(0xffd24a), 0.7f, 0);
             }
         }

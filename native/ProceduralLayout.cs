@@ -22,6 +22,11 @@ namespace Swarmfall
             var rng=new SeededRandom(seed^0x7a31e9u);layoutAngle=rng.Next()*M.Tau;
             if(LayoutVersion==0)return;
             int flavor=(int)(rng.Next()*3);
+            if (Compact)
+            {
+                PlanArena();
+                return;
+            }
             if(IsValley)
             {
                 PlanWaterCity(rng,flavor);return;
@@ -109,6 +114,7 @@ namespace Swarmfall
         }
         public bool ValidPlacement(float x,float z,float margin)
         {
+            if(Compact && M.Hypot(x,z) > RushRadius-margin)return false;
             if(IsMesa && MesaClearance(x,z)<=margin)return false;
             if(IsValley && DeepWaterNear(x,z,margin))return false;
             if(IsCrystal && LayoutVersion>0 && LayoutClearance(x,z)<margin)return false;

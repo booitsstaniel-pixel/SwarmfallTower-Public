@@ -22,7 +22,15 @@ folder you own, such as Documents, so it can update itself.
 
 ## Android
 
-Download [Swarmfall.apk](Swarmfall.apk) (about 71.9 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
+Download [Swarmfall.apk](Swarmfall.apk) (about 75.3 MB, including the painted HD creatures) for Android 10 or newer on a 64-bit phone or tablet (arm64, which nearly all recent devices are). Open the downloaded file and allow installation from your browser or file manager when prompted. The APK is a test build signed with the Android debug key; it includes the same game, music and creature art as Windows. Touch controls appear during play. To update, install a newer APK over the existing app; keep the app installed to retain its save.
+
+## Release 28
+
+Choose **Arena Rush** on the partner screen. Each compact map gives you 30 seconds to collect loot, catch creatures and use stations. Press E at the center obelisk to summon early. Each boss drops a gold chest. Clear the entire wave to open the portal. After every four floors, another boss joins the fight.
+
+**Coanitzo** is the Sky starter. It evolves into Rafagato at level 16 and Borrasccoa (Sky/Volt) at level 36. Existing Chichar owners keep their partner. New players can find Chichar in the wild after 300 knockouts. Spitter now has painted swimming animations in eight directions.
+
+The Windows download fits the 64 MiB limit in older updaters. If Release 26 failed to download, try **Check for updates** again. The new updater allows larger future builds and verifies size and SHA-256 before installation. Android version 0.1.28 is signed with the same test key as Release 26.
 
 ## Release 26
 

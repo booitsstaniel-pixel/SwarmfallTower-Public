@@ -50,6 +50,15 @@ namespace Swarmfall
         public Player Player;
         public GameState State = GameState.Menu;
         public GameMode Mode;
+        public bool Arena { get { return Mode == GameMode.ArenaRush; } }
+        public string LocationLabel
+        {
+            get
+            {
+                if (Arena) return "Floor " + Zone;
+                return Mode == GameMode.Survival ? "Survival" : "Zone " + Zone + "/" + Data.ZoneCount;
+            }
+        }
         public int DifficultyIndex;
         public Difficulty Diff { get { return Data.Difficulties[DifficultyIndex]; } }
         float shardCarry;
@@ -121,7 +130,7 @@ namespace Swarmfall
             Music.Shared.Play(Data.MenuMusic);
             Audio.Muted = Music.Shared.Muted;
             // The menu remembers the last mode and difficulty you chose.
-            Mode = Profile.Get("lastMode") == 1 ? GameMode.Survival : GameMode.Classic;
+            Mode = (GameMode)Math.Max(0, Math.Min((int)GameMode.ArenaRush, Profile.Get("lastMode")));
             DifficultyIndex = (int)Math.Min(Profile.Get("lastDifficulty"), Data.Difficulties.Length - 1);
 
             Enemies = new Enemies(this);
@@ -196,6 +205,7 @@ namespace Swarmfall
                 if (i >= Encounters.Placed)
                 {
                     if (!o.Used && o.Type == EncKind.Chest) w.Put("dropped-chest", o.X, o.Z);
+                    if (!o.Used && o.Type == EncKind.Bounty) w.Put("arena-bounty", o.X, o.Z);
                     continue;
                 }
                 if (o.Used) w.Put("used", i);
@@ -225,8 +235,9 @@ namespace Swarmfall
             PendingLevels = Math.Max(0, r.I("pending-levels"));
             Capture.Caught = r.I("caught");
             choices.Clear();
-            int zone = (int)M.Clamp(r.I("zone"), 1, Mode == GameMode.Survival ? 1 : Data.ZoneCount);
-            // Left after the guardian fell (portal open): carry on in the next zone.
+            int zone = Math.Max(1, r.I("zone"));
+            if (!Arena) zone = Math.Min(zone, Mode == GameMode.Survival ? 1 : Data.ZoneCount);
+            // Only Classic skips an open exit. Arena Rush restores its portal and unclaimed items.
             bool next = Mode == GameMode.Classic && r.I("phase") == (int)Phase.Swarm && zone < Data.ZoneCount;
             if(next)LoadZone(zone+1);
             else if(r.Has("layout-seed"))
@@ -251,6 +262,7 @@ namespace Swarmfall
                     int i = (int)SaveReader.Num(a[0]);
                     if (i >= 0 && i < Encounters.Items.Count) Encounters.Items[i].Markup = SaveReader.Num(a[1]);
                 }
+                if (Arena) foreach (string[] a in r.All("arena-bounty")) Encounters.DropBounty(SaveReader.Num(a[0]), SaveReader.Num(a[1]));
                 foreach (string[] a in r.All("dropped-chest")) Encounters.DropChest(SaveReader.Num(a[0]), SaveReader.Num(a[1]));
             }
             State = GameState.Paused;
@@ -268,7 +280,7 @@ namespace Swarmfall
             Zone = n;
             Biome biome = Data.Biomes[(n - 1 + biomeOffset) % Data.Biomes.Length];
             Music.Shared.Play(biome.Music);
-            Terrain = new Terrain(seed, biome,layoutVersion);
+            Terrain = new Terrain(seed, biome, layoutVersion, Arena);
             TerrainVersion++;
             Enemies.Clear();
             Projectiles.Clear();
@@ -283,8 +295,8 @@ namespace Swarmfall
             Treasure.Reset();
             Player p = Player;
             p.X = 0;
-            p.Z = 0;
-            p.Y = Terrain.HeightAt(0, 0);
+            p.Z = Arena ? 6 : 0;
+            p.Y = Terrain.HeightAt(p.X, p.Z);
             p.Vx = p.Vy = p.Vz = 0;
             p.Apex = p.Y;
             p.ResetMesaAnchor();
@@ -293,7 +305,9 @@ namespace Swarmfall
             CamTy = p.Y;
             CamTz = p.Z;
             Hud.HideBoss();
-            Hud.Banner(Mode == GameMode.Survival ? "Survival - " + biome.Name : "Zone " + n + " - " + biome.Name, Mode == GameMode.Survival ? "A boss every 5 minutes, and the horde never stops" : "Explore, get stronger, then face the guardian");
+            if (Arena)
+                Hud.Banner("Floor " + n + " - " + biome.Name, "30 seconds to gather loot. Use the center obelisk to fight early.");
+            else Hud.Banner(Mode == GameMode.Survival ? "Survival - " + biome.Name : "Zone " + n + " - " + biome.Name, Mode == GameMode.Survival ? "A boss every 5 minutes, and the horde never stops" : "Explore, get stronger, then face the guardian");
         }
 
         public void After(float delay, Action fn) { timers.Add(new TimedAction { T = delay, Fn = fn }); }
@@ -491,7 +505,8 @@ namespace Swarmfall
             Pickups.Spawn(Pickups.Gem, x, y, z, Enemies.Xp[i] * LootMult * XpScale);
             if (M.Rand() < (big ? 1 : 0.38f)) Pickups.Spawn(Pickups.Coin, x, y, z, big ? 12 : 1 + Zone / 2);
             if (M.Rand() < (big ? 0.5f : 0.012f)) Pickups.Spawn(Pickups.Heart, x, y, z, 0);
-            if (elite && M.Rand() < 0.3f * LootMult) Encounters.DropChest(x, z);
+            if (Arena && boss) Director.ArenaBossKilled(Enemies.Uid[i], x, z);
+            if (!Arena && elite && M.Rand() < 0.3f * LootMult) Encounters.DropChest(x, z);
             if ((flags & Flag.Treasure) != 0) Treasure.OnBroken(x, y, z);
 
             if (elite && Player.Eats(def.Id))
@@ -586,6 +601,13 @@ namespace Swarmfall
                 Earn((int)(Time / 60) * SurvivalMinuteShards);
                 Profile.Best("survivalBest", (long)Time);
                 Profile.Best("survivalBest" + Diff.Name, (long)Time);
+                return;
+            }
+            if (Arena)
+            {
+                int cleared = Zone - (Director.Phase == Phase.Cleared ? 0 : 1);
+                Profile.Best("arenaBest", cleared);
+                Earn(cleared * ZoneShards);
                 return;
             }
             Earn(Zone * ZoneShards);
@@ -720,6 +742,7 @@ namespace Swarmfall
             if (Input.WasPressed(GameButton.E))
             {
                 if (Pickups.NearPortal(Player.X, Player.Z)) enterPortal = true;
+                else if (Arena && Encounters.AtGate) Encounters.Interact();
                 else if (!Capture.TryThrow()) Encounters.Interact();
             }
 

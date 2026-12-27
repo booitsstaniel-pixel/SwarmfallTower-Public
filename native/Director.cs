@@ -9,7 +9,7 @@ namespace Swarmfall
     // final swarm arrives and keeps growing until the player steps in and presses the interact key.
     // Earns spawn credits over time and spends them on enemy cards as packs around the player.
     // Also adapts how many enemies may be alive at once to the frame rate actually measured.
-    sealed class Director
+    sealed partial class Director
     {
         const float FpsLow = 42;
         const float FpsHigh = 55;
@@ -55,6 +55,7 @@ namespace Swarmfall
         public void WriteSave(SaveWriter w)
         {
             w.Put("phase", (int)Phase);
+            if (run.Arena) foreach (int slot in defeatedSlots) w.Put("defeated-slot", slot);
             w.Put("zone-clock", T, Elapsed, NextBossT, chestT, milestones, night);
         }
 
@@ -68,6 +69,11 @@ namespace Swarmfall
             chestT = SaveReader.Num(c[3]);
             milestones = (int)SaveReader.Num(c[4]);
             night = c[5] == "1";
+            if (run.Arena)
+            {
+                RestoreArena(r, saved);
+                return;
+            }
             if (run.Mode == GameMode.Survival)
             {
                 if (saved == Phase.Guardian)
@@ -91,7 +97,9 @@ namespace Swarmfall
             chestT = SurvivalChestEvery;
             milestones = 0;
             night = false;
-            T = Data.ZoneTime;
+            arenaSlots.Clear();
+            defeatedSlots.Clear();
+            T = run.Arena ? ArenaSeconds : Data.ZoneTime;
             Elapsed = 0;
             credits = 6;
             eliteT = EliteEvery;
@@ -107,7 +115,14 @@ namespace Swarmfall
         float SurvivalHp { get { float t = run.Mode == GameMode.Survival ? Elapsed / 600 : 0; return t * t * t * 6; } }
         // The horde can't outgrow a new player's starting moves: the limit rises steadily from the start of a run.
         // During the final swarm the limit keeps climbing as well.
-        public int SpawnCap { get { return Math.Min(LiveCap, OpeningCap + (int)(run.Time * OpeningCapGrowth) + (Phase == Phase.Swarm ? SwarmExtraCap + (int)(SwarmT * SwarmCapGrowth) : 0)); } }
+        public int SpawnCap
+        {
+            get
+            {
+                if (run.Arena) return Math.Min(LiveCap, 16 + run.Zone * 5);
+                return Math.Min(LiveCap, OpeningCap + (int)(run.Time * OpeningCapGrowth) + (Phase == Phase.Swarm ? SwarmExtraCap + (int)(SwarmT * SwarmCapGrowth) : 0));
+            }
+        }
         // The final swarm: spawn credits arrive SwarmRate times faster at first, growing by SwarmRateGrowth every second.
         const float SwarmRate = 1.6f, SwarmRateGrowth = 0.12f, SwarmCapGrowth = 4, SwarmToastEvery = 20;
         const int SwarmExtraCap = 25;
@@ -126,11 +141,39 @@ namespace Swarmfall
         public int SwarmElites;
         public float CurrentHpMult { get { return HpMult; } }
         public float CurrentDmgMult { get { return DmgMult; } }
-        float HpMult { get { return ((1 + (run.Zone - 1) * 2.6f + Elapsed / Data.ZoneTime * 1.3f) * (1 + run.Heat * 0.5f) * Ramp(run.Diff.Hp) + SurvivalHp) * SwarmHp; } }
-        float DmgMult { get { return ((1 + (run.Zone - 1) * 1.5f + Elapsed / Data.ZoneTime * 0.8f + run.Heat * 0.3f) * Ramp(run.Diff.Dmg) + SurvivalLate * 3) * SwarmDmg; } }
+        float HpMult
+        {
+            get
+            {
+                if (run.Arena) return (1 + (run.Zone - 1) * 0.45f) * (1 + run.Heat * 0.5f) * Ramp(run.Diff.Hp);
+                return ((1 + (run.Zone - 1) * 2.6f + Elapsed / Data.ZoneTime * 1.3f) * (1 + run.Heat * 0.5f) * Ramp(run.Diff.Hp) + SurvivalHp) * SwarmHp;
+            }
+        }
+        float DmgMult
+        {
+            get
+            {
+                if (run.Arena) return (1 + (run.Zone - 1) * 0.24f + run.Heat * 0.3f) * Ramp(run.Diff.Dmg);
+                return ((1 + (run.Zone - 1) * 1.5f + Elapsed / Data.ZoneTime * 0.8f + run.Heat * 0.3f) * Ramp(run.Diff.Dmg) + SurvivalLate * 3) * SwarmDmg;
+            }
+        }
         // Which enemy cards are unlocked: rises with each zone and through the zone.
-        float Tier { get { return run.Mode == GameMode.Survival ? 1 + Elapsed / 120 : (run.Zone - 1) * 2 + 1 + M.Min(1, Elapsed / 120); } }
-        float CreditRate { get { return (1.2f + (run.Zone - 1) * 2.4f + run.Zone * 0.7f + Elapsed / 60 * (1.1f + run.Zone * 0.4f)) * (1 + run.Heat) * Ramp(run.Diff.Credits) * (night ? 2 : 1); } }
+        float Tier
+        {
+            get
+            {
+                if (run.Arena) return M.Min(5, 2 + (run.Zone - 1) * 0.75f);
+                return run.Mode == GameMode.Survival ? 1 + Elapsed / 120 : (run.Zone - 1) * 2 + 1 + M.Min(1, Elapsed / 120);
+            }
+        }
+        float CreditRate
+        {
+            get
+            {
+                if (run.Arena) return (2.8f + 0.85f * (run.Zone - 1)) * (1 + run.Heat) * Ramp(run.Diff.Credits);
+                return (1.2f + (run.Zone - 1) * 2.4f + run.Zone * 0.7f + Elapsed / 60 * (1.1f + run.Zone * 0.4f)) * (1 + run.Heat) * Ramp(run.Diff.Credits) * (night ? 2 : 1);
+            }
+        }
 
         public void RingPoint(out float x, out float z)
         {
@@ -139,10 +182,16 @@ namespace Swarmfall
             {
                 float a = M.Range(0, M.Tau);
                 // The final swarm closes in from nearer.
-                float d = Phase == Phase.Swarm ? M.Range(15, 22) : M.Range(20, 30);
+                float d = run.Arena ? M.Range(13, 20) : Phase == Phase.Swarm ? M.Range(15, 22) : M.Range(20, 30);
                 x = player.X + M.Cos(a) * d;
                 z = player.Z + M.Sin(a) * d;
                 if (run.Terrain.InBounds(x, z, 3)) return;
+            }
+            if (run.Arena)
+            {
+                x = -player.X * 0.5f;
+                z = -player.Z * 0.5f;
+                return;
             }
             float back = M.Atan2(-player.Z, -player.X) + M.Range(-1, 1);
             x = player.X + M.Cos(back) * 22;
@@ -169,6 +218,7 @@ namespace Swarmfall
                 if (credits < def.Cost || run.Enemies.Count >= SpawnCap) return;
                 float x = M.Clamp(sx + M.Range(-2.5f, 2.5f), -120, 120);
                 float z = M.Clamp(sz + M.Range(-2.5f, 2.5f), -120, 120);
+                if (run.Arena && !run.Terrain.ValidPlacement(x,z,1)) continue;
                 if (run.Enemies.Spawn(def.Id, x, z, HpMult, DmgMult) >= 0) credits -= def.Cost;
             }
         }
@@ -212,6 +262,11 @@ namespace Swarmfall
         public void SummonGuardian(bool early)
         {
             if (Phase != Phase.Zone) return;
+            if (run.Arena)
+            {
+                BeginArenaFight();
+                return;
+            }
             Phase = Phase.Guardian;
             if (early)
             {
@@ -315,6 +370,7 @@ namespace Swarmfall
                 EnemyDef def = M.Pick(cards);
                 float px = x + M.Range(-4, 4);
                 float pz = z + M.Range(-4, 4);
+                if (run.Arena && run.Enemies.Count >= SpawnCap) return;
                 if (run.Terrain.InBounds(px, pz, 3)) run.Enemies.Spawn(def.Id, px, pz, HpMult, DmgMult);
             }
         }
@@ -326,7 +382,7 @@ namespace Swarmfall
             if (Phase == Phase.Zone)
             {
                 T -= dt;
-                if (T <= 0) SummonGuardian(false);
+                if (T <= 0 || (run.Arena && T < 0.0005f)) SummonGuardian(false);
             }
 
             if (Phase == Phase.Survive) UpdateSurvival(dt);
@@ -369,7 +425,7 @@ namespace Swarmfall
             }
 
             // BossUid stays at -1 during the pause before the final boss arrives.
-            if (fighting && BossUid > 0 && BossIndex() < 0) OnBossDown();
+            if (!run.Arena && fighting && BossUid > 0 && BossIndex() < 0) OnBossDown();
         }
 
         void OnBossDown()

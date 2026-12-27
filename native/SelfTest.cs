@@ -194,6 +194,7 @@ namespace Swarmfall
             ok &= CheckCapture(report);
             ok &= CheckSave(report);
             ok &= CheckPortalSwarm(report);
+            ok &= CheckArenaRush(report);
             ok &= CheckStarterChoice(report);
             ok &= CheckLearnsetTypes(report);
             ok &= CheckSlimeForms(report);
@@ -288,6 +289,103 @@ namespace Swarmfall
                 }
                 Advance(run, 1);
             }
+        }
+
+        static bool CheckArenaRush(StringBuilder report)
+        {
+            bool ok = true;
+            var a = new Run { Mode = GameMode.ArenaRush, GodMode = true };
+            a.StartInBiome(Data.Partners[0], 0);
+            int cap = 0;
+            float hp = 0, damage = 0;
+            for (int floor = 1; floor <= 9; floor++)
+            {
+                a.LoadZone(floor, (uint)(412 + floor));
+                Terrain t = a.Terrain;
+                Director d = a.Director;
+                List<Encounter> objects = a.Encounters.Items;
+                ok &= Expect(t.Compact && t.Biome == Data.Biomes[(floor-1) % Data.Biomes.Length]
+                    && t.PlayableRadius == 32 && !t.InBounds(35,0,0), "arena map rotation and bounds on floor " + floor, report);
+                ok &= Expect(objects.Count == 5 + (floor % 2 == 0 ? 1 : 0)
+                    && objects.FindAll(o => o.Type == EncKind.Chest).Count == 3
+                    && objects[0].Type == EncKind.Stone && objects[0].X == 0 && objects[0].Z == 0,
+                    "arena gate, three chests and one or two stations", report);
+                foreach (Encounter o in objects)
+                    ok &= Expect(t.ValidPlacement(o.X, o.Z, 2), "arena interactable needs a clear approach in " + t.Biome.Name, report);
+                ok &= Expect(d.T == 30 && d.SpawnCap > cap && d.CurrentHpMult > hp && d.CurrentDmgMult > damage,
+                    "floor pressure should rise each time", report);
+                cap = d.SpawnCap;
+                hp = d.CurrentHpMult;
+                damage = d.CurrentDmgMult;
+                if (floor == 1)
+                {
+                    d.Update(7);
+                    var preparing = new Run();
+                    RunSave.Restore(preparing, RunSave.Write(a));
+                    ok &= Expect(preparing.Arena && preparing.Director.T == 23 && preparing.Encounters.Items[1].X == objects[1].X,
+                        "resume must not reset the preparation clock or move loot", report);
+                    d.Update(22.99f);
+                    ok &= Expect(d.Phase == Phase.Zone && a.Enemies.Count > 0 && !objects[0].Used, "loot clock before deadline", report);
+                    d.Update(0.02f);
+                }
+                else
+                {
+                    a.Player.X = a.Player.Z = 0;
+                    a.Input.Press(GameButton.E);
+                    Advance(a, 1);
+                    a.Input.Release(GameButton.E);
+                    a.Encounters.Interact();
+                }
+                int expected = 1 + (floor - 1) / Data.Biomes.Length;
+                int alive = 0;
+                for (int i = 0; i < a.Enemies.Count; i++)
+                {
+                    if ((a.Enemies.Flags[i] & Flag.Boss) == 0) continue;
+                    alive++;
+                    if (floor == 1) ok &= Expect((a.Enemies.Flags[i] & Flag.Giant) != 0, "first guardian is an enlarged regular monster", report);
+                    if ((a.Enemies.Flags[i] & Flag.Giant) != 0)
+                        ok &= Expect(a.Enemies.Hgt[i] > a.Enemies.Kinds[a.Enemies.Kind[i]].Size && a.Enemies.MaxHp[i] >= 490,
+                            "a giant needs a scaled body and boss health", report);
+                }
+                ok &= Expect(alive == expected && d.Phase == Phase.Guardian && objects.TrueForAll(o => o.Used),
+                    "timer and obelisk each summon one complete wave and lock preparation", report);
+                for (int left = expected; left > 0; left--)
+                {
+                    int boss = d.BossIndex();
+                    ok &= Expect(boss >= 0 && d.BossesLeft == left && !a.Pickups.HasPortal, "a live boss must guard the portal", report);
+                    if (boss < 0) return false;
+                    a.DamageEnemy(boss, 1e9f, null, default(HitOpts));
+                    if (left == 2)
+                    {
+                        var restored = new Run();
+                        RunSave.Restore(restored, RunSave.Write(a));
+                        ok &= Expect(restored.Zone == floor && restored.Arena && restored.Director.BossesLeft == 1
+                            && restored.Director.BossIndex() >= 0 && !restored.Pickups.HasPortal,
+                            "a partial wave must resume with only the surviving boss", report);
+                    }
+                }
+                ok &= Expect(a.Profile.Get("arenaBest") == floor && a.Pickups.HasPortal && d.Phase == Phase.Cleared &&
+                    objects.FindAll(o => o.Type == EncKind.Bounty).Count == expected, "one item drop per boss and one portal", report);
+            }
+            var b = new Run();
+            RunSave.Restore(b, RunSave.Write(a));
+            ok &= Expect(b.Zone == 9 && b.Pickups.HasPortal && b.Director.Phase == Phase.Cleared
+                && b.Encounters.Items.FindAll(o => o.Type == EncKind.Bounty).Count == 3,
+                "saved clear preserves portal and boss loot beyond zone three", report);
+            Encounter drop = b.Encounters.Items.Find(o => o.Type == EncKind.Bounty);
+            if (drop == null) return false;
+            b.Player.X = drop.X;
+            b.Player.Z = drop.Z;
+            b.Encounters.Interact();
+            ok &= Expect(drop.Used && b.Player.ItemCounts.Count == 1, "boss drop grants an item", report);
+            b.State = GameState.Play;
+            b.Player.X = b.Player.Z = 0;
+            b.Input.Press(GameButton.E);
+            Advance(b, 1);
+            ok &= Expect(b.Zone == 10 && !b.Pickups.HasPortal && b.Director.T == 30 && b.Player.ItemCounts.Count == 1,
+                "arena portal preserves the build and restarts the clock", report);
+            report.AppendLine("--- Arena Rush: nine floors, early and timed summons, multi-boss saves, drops and portal " + (ok ? "ok" : "FAILED"));
+            return ok;
         }
 
         // After a guardian falls the portal opens and the final swarm keeps growing; only the interact key at the
@@ -1261,17 +1359,20 @@ namespace Swarmfall
         {
             bool ok = true;
             Partner[] starters = Array.FindAll(Data.Partners, x => x.Starter);
-            ok &= Expect(starters.Length == 3 && starters[0].Name == "Chichar" && starters[1].Name == "Fugiri" && starters[2].Name == "Kitseki", "the starters should be Chichar, Fugiri and Kitseki, in that order", report);
+            ok &= Expect(starters.Length == 3 && starters[0].Name == "Coanitzo" && starters[1].Name == "Fugiri" && starters[2].Name == "Kitseki", "the starters should be Coanitzo, Fugiri and Kitseki, in that order", report);
             Partner furrowkit = Array.Find(Data.Partners, x => x.Id == "burrowkit");
             ok &= Expect(furrowkit != null && !furrowkit.Starter && furrowkit.Name == "Furrowkit", "Furrowkit should stay in the roster but no longer be offered as a starter", report);
             foreach (string gone in new[] { "emberkit", "tidepup", "sproutling" }) ok &= Expect(!Array.Exists(Data.Partners, x => x.Id == gone), gone + " should be gone", report);
-            ok &= Expect(Data.Move(Data.Partners[0].Move).Elem == "volt", "Chichar should start with a Volt move", report);
+            ok &= Expect(starters[0].Elem == "sky" && Data.Move(starters[0].Move).Elem == "sky"
+                && starters[0].Evolutions[0].Id == "rafagato" && starters[0].Evolutions[0].AddElem == null
+                && starters[0].Evolutions[1].Id == "borrasccoa" && starters[0].Evolutions[1].AddElem == "volt",
+                "Coanitzo should start as Sky and gain Volt only as Borrasccoa", report);
             ok &= Expect(Data.Signature.ContainsKey("chichar") && Data.Signature.ContainsKey("burrowkit") && Data.Signature.ContainsKey("fugiri") && !Data.Signature.ContainsKey("emberkit") && !Data.Signature.ContainsKey("tidepup"), "signature fusions should belong to the current lines", report);
-            // Select screen: the newer drawn creatures first, then every placeholder creature made from an enemy.
+            // Select screen: the newer drawn creatures first, then enemy-backed entries and design slots.
             bool placeholderSeen = false, orderOk = true;
             foreach (Partner x in Data.Partners)
             {
-                bool placeholder = Array.Exists(Data.Enemies, e => e.Id == x.Id);
+                bool placeholder = Array.Exists(Data.Enemies, e => e.Id == x.Id) || x.Id.StartsWith("placeholder-", StringComparison.Ordinal);
                 if (placeholder) placeholderSeen = true;
                 else if (placeholderSeen) orderOk = false;
             }
@@ -1318,6 +1419,12 @@ namespace Swarmfall
                 File.WriteAllText(path, "swarmfall-save 1\nroster=\nnotified=\nlast=burrowkit\nstarter=burrowkit\nend\n");
                 Profile former = Profile.Load(path);
                 ok &= Expect(!former.NeedsStarter && former.Owns(furrowkit) && former.OwnedCount() == 1 && !former.ChooseStarter(starters[0]), "a save that chose Furrowkit should keep it as its starter", report);
+
+                File.WriteAllText(path, "swarmfall-save 1\nroster=\nnotified=\nlast=chichar\nstarter=chichar\nend\n");
+                Profile formerChichar = Profile.Load(path);
+                Partner chichar = Array.Find(Data.Partners, x => x.Id == "chichar");
+                ok &= Expect(chichar != null && !chichar.Starter && !formerChichar.NeedsStarter && formerChichar.Owns(chichar),
+                    "an existing Chichar starter save should keep Chichar", report);
             }
             finally
             {
@@ -2035,8 +2142,8 @@ namespace Swarmfall
                 ok &= Expect(p.ChallengeCounter != null && p.ChallengeTarget > 0, p.Name + " needs a challenge", report);
                 Data.Move(p.Move);
             }
-            Partner skitter = null;
-            foreach (Partner p in Data.Partners) if (p.Id == "skitter") skitter = p;
+            Partner chichar = null;
+            foreach (Partner p in Data.Partners) if (p.Id == "chichar") chichar = p;
             ok &= Expect(profile.NextTarget() == null, "nothing should be waiting before a challenge is done", report);
 
             var run = new Run(profile);
@@ -2045,8 +2152,8 @@ namespace Swarmfall
             Advance(run, 2);
             ok &= Expect(profile.Get("runs") == 1, "starting a run should count", report);
 
-            profile.Add("kills", 500);
-            ok &= Expect(profile.Ready(skitter) && profile.NextTarget() == skitter, "completing a challenge should make it available", report);
+            profile.Add("kills", (int)chichar.ChallengeTarget);
+            ok &= Expect(profile.Ready(chichar) && profile.NextTarget() == chichar, "completing a challenge should make it available", report);
             Advance(run, 70);
             while (run.State == GameState.Choice) { run.Hud.ChooseCard(0); Advance(run, 1); }
             ok &= Expect(run.RunNews.Count == 1, "completing a challenge should be announced", report);
@@ -2062,11 +2169,11 @@ namespace Swarmfall
                 if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                 Advance(run, 1);
             }
-            ok &= Expect(run.Capture.WildName == skitter.Name, "the waiting creature should be the next wild one", report);
+            ok &= Expect(run.Capture.WildName == chichar.Name, "the waiting creature should be the next wild one", report);
 
             // Weaken and catch it, retrying after any failed throw.
             guard = 0;
-            while (!profile.Owns(skitter) && guard++ < 60 * 400)
+            while (!profile.Owns(chichar) && guard++ < 60 * 400)
             {
                 if (run.State == GameState.Choice) run.Hud.ChooseCard(0);
                 float wx, wz;
@@ -2083,15 +2190,15 @@ namespace Swarmfall
                 }
                 Advance(run, 1);
             }
-            ok &= Expect(profile.Owns(skitter) && profile.OwnedCount() == 2, "catching it should add it to the roster", report);
-            ok &= Expect(profile.NextTarget() != skitter && !profile.Ready(skitter), "it should no longer be waiting", report);
+            ok &= Expect(profile.Owns(chichar) && profile.OwnedCount() == 2, "catching it should add it to the roster", report);
+            ok &= Expect(profile.NextTarget() != chichar && !profile.Ready(chichar), "it should no longer be waiting", report);
             ok &= Expect(run.RunNews.Exists(n => n.Contains("joined")), "the end screen should mention the new member", report);
 
             // A roster member can be played, with its own art and starting move.
             var second = new Run(profile);
-            second.Start(skitter);
-            ok &= Expect(second.Player.Moves[0].Id == skitter.Move && second.Player.Stage.Id == "skitter", "the new member should be playable", report);
-            ok &= Expect(second.Atlas.Frame("skitter") >= 0 && second.Enemies.Kinds.Count == Data.Enemies.Length + Data.WildOnly.Length + Data.Bosses.Length + 1, "shared art should still register every enemy", report);
+            second.Start(chichar);
+            ok &= Expect(second.Player.Moves[0].Id == chichar.Move && second.Player.Stage.Id == "chichar", "the new member should be playable", report);
+            ok &= Expect(second.Atlas.Frame("chichar") >= 0 && second.Enemies.Kinds.Count == Data.Enemies.Length + Data.WildOnly.Length + Data.Bosses.Length + 1, "shared art should still register every enemy", report);
 
             report.AppendLine("--- Roster: locked, challenge, wild, catch, playable " + (ok ? "ok" : "FAILED"));
             return ok;

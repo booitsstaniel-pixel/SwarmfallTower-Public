@@ -700,11 +700,11 @@ namespace Swarmfall
                 else if (p.Evolutions.Length == 1) Label(small, "Can evolve from Lv " + p.Evolutions[0].Level, tx, y + 76 + used + more, Gold, 0, 0);
                 else if (p.Evolutions.Length > 0 && p.Evolutions[0].GoldCost > 0) Label(small, "Evolves at Lv " + p.Evolutions[0].Level + " for " + p.Evolutions[0].GoldCost.ToString("N0") + " gold, then Lv " + p.Evolutions[p.Evolutions.Length - 1].Level + " for " + p.Evolutions[p.Evolutions.Length - 1].GoldCost.ToString("N0") + " gold", tx, y + 76 + used + more, Gold, 0, 0);
                 else if (p.Evolutions.Length > 0) Label(small, "Can evolve from Lv " + p.Evolutions[0].Level + " and Lv " + p.Evolutions[p.Evolutions.Length - 1].Level, tx, y + 76 + used + more, Gold, 0, 0);
-                string modeText = run.Mode == GameMode.Survival ? "Mode: Survival (endless)" : "Mode: Classic (3 zones)";
+                string modeText = run.Arena ? "Mode: Arena Rush (30s)" : run.Mode == GameMode.Survival ? "Mode: Survival (endless)" : "Mode: Classic (3 zones)";
                 if (Button(modeText, StartX, y + 14, StartW, 36, false))
                 {
-                    run.Mode = run.Mode == GameMode.Survival ? GameMode.Classic : GameMode.Survival;
-                    profile.Set("lastMode", run.Mode == GameMode.Survival ? 1 : 0);
+                    run.Mode = run.Arena ? GameMode.Classic : run.Mode == GameMode.Classic ? GameMode.Survival : GameMode.ArenaRush;
+                    profile.Set("lastMode", (int)run.Mode);
                 }
                 if (Button(run.Diff.Name + ": " + run.Diff.Desc, StartX, y + 58, StartW, 36, false))
                 {
@@ -862,7 +862,7 @@ namespace Swarmfall
                 DrawStarterChoice();
                 return;
             }
-            Label(small, (run.Mode == GameMode.Survival ? "One map, a boss every 5 minutes, and a horde that never stops. How long can you last?" : "Cross three open zones, each with a guardian to beat.") + " Your moves fire on their own, so your job is to explore, build, and stay alive.", cx, 78, TextCol, 1);
+            Label(small, run.Arena ? "Loot for 30 seconds or trigger the center obelisk. Defeat every boss, then take the portal. Each map cycle adds a boss." : (run.Mode == GameMode.Survival ? "One map, a boss every 5 minutes, and a horde that never stops. How long can you last?" : "Cross three open zones, each with a guardian to beat.") + " Your moves fire on their own, so your job is to explore, build, and stay alive.", cx, 78, TextCol, 1);
             Label(small, "Shards " + profile.Get("shards") + "  ·  Roster " + profile.OwnedCount() + " of " + Shown().Length + "  ·  Runs " + profile.Get("runs") + "  ·  Clears " + profile.Get("wins") + "  ·  Knockouts " + profile.Get("kills") + "  ·  Best level " + profile.Get("bestLevel") + (profile.Get("survivalBest") > 0 ? "  ·  Best Survival " + Clock(profile.Get("survivalBest")) : ""), cx, 108, Gold, 1);
             float tabX = RosterX(0);
             if (Button("< Title", 16, 16, 110, 36, false)) Back();
@@ -983,7 +983,7 @@ namespace Swarmfall
         void DrawMinimap(float x, float y, float size)
         {
             float c = size / 2;
-            float k = c / (Terrain.ArenaRadius + 3);
+            float k = c / (run.Arena ? Terrain.RushRadius + 3 : Terrain.ArenaRadius + 3);
             float cx = x + c, cy = y + c;
             Disc(cx, cy, c, Gold);
             Disc(cx, cy, c - 2, 0x140e26, 0.92f);
@@ -992,6 +992,7 @@ namespace Swarmfall
                 uint color;
                 switch (o.Type)
                 {
+                    case EncKind.Bounty:
                     case EncKind.Chest: color = 0xffd24a; break;
                     case EncKind.Cursed: color = 0xb98cff; break;
                     case EncKind.TradeAltar: color = 0x49e0c8; break;
@@ -1017,6 +1018,14 @@ namespace Swarmfall
             {
                 if (e.Dead[i]) continue;
                 float ex = cx + e.X[i] * k, ey = cy + e.Z[i] * k;
+                if (run.Arena && (e.Flags[i] & Flag.Boss) != 0)
+                {
+                    Gl.Vertex(ex - 3, ey - 3, 0);
+                    Gl.Vertex(ex + 3, ey - 3, 0);
+                    Gl.Vertex(ex + 3, ey + 3, 0);
+                    Gl.Vertex(ex - 3, ey + 3, 0);
+                    continue;
+                }
                 Gl.Vertex(ex - 1, ey - 1, 0);
                 Gl.Vertex(ex + 1, ey - 1, 0);
                 Gl.Vertex(ex + 1, ey + 1, 0);
@@ -1065,11 +1074,17 @@ namespace Swarmfall
 
             // Timer and zone.
             float cx = w / 2;
-            string clock = Clock(d.Phase == Phase.Zone ? M.Max(0, d.T) : run.Time);
+            float seconds = d.Phase == Phase.Zone ? M.Max(0, d.T) : run.Time;
+            if (run.Arena && d.Phase == Phase.Zone) seconds = (float)Math.Ceiling(seconds);
+            string clock = Clock(seconds);
             Label(large, clock, cx, 6, TextCol, 1, 3);
             string diffLabel = run.DifficultyIndex > 0 ? " · " + run.Diff.Name : "";
-            Label(small, (run.Mode == GameMode.Survival ? "Survival" : "Zone " + run.Zone + "/" + Data.ZoneCount) + " · " + run.Terrain.Biome.Name + diffLabel, cx, 60, Muted, 1);
-            string wave = d.Phase == Phase.Survive ? "Next boss in " + Clock(d.NextBossT)
+            Label(small, run.LocationLabel + " · " + run.Terrain.Biome.Name + diffLabel, cx, 60, Muted, 1);
+            string wave = run.Arena
+                ? (d.Phase == Phase.Zone ? "Loot or use the center obelisk  ·  Bosses: " + d.ArenaBossCount
+                    : d.Phase == Phase.Guardian ? "Bosses left: " + d.BossesLeft
+                    : "Collect boss loot and enter the center portal")
+                : d.Phase == Phase.Survive ? "Next boss in " + Clock(d.NextBossT)
                 : run.Mode == GameMode.Survival ? "Defeat the milestone boss"
                 : d.Phase == Phase.Zone ? "Guardian at 0:00, or challenge it early"
                 : d.Phase == Phase.Guardian ? "Defeat the guardian"
@@ -1128,8 +1143,8 @@ namespace Swarmfall
 
             // Prompts and messages.
             string prompt = run.Capture.Prompt();
-            if (prompt.Length == 0 && run.Pickups.NearPortal(run.Player.X, run.Player.Z)) prompt = "E: enter the portal to zone " + (run.Zone + 1);
-            if (prompt.Length == 0) prompt = run.Encounters.Prompt();
+            if (prompt.Length == 0 && run.Pickups.NearPortal(run.Player.X, run.Player.Z)) prompt = "E: enter the portal to " + (run.Arena ? "floor " : "zone ") + (run.Zone + 1);
+            if (prompt.Length == 0 || (run.Arena && run.Encounters.AtGate)) prompt = run.Encounters.Prompt();
             if (prompt.Length > 0) Pill(prompt, cx, h - 120, TextCol);
             if (toastT > 0) Pill(toastText, cx, h - 160, Gold);
             if (bannerT > 0 && run.State != GameState.Dead && run.State != GameState.Won)
@@ -1313,7 +1328,7 @@ namespace Swarmfall
             float y = h * 0.34f;
             Label(large, run.Mode == GameMode.Survival ? "You survived " + Clock(run.Time) : run.State == GameState.Won ? "You cleared the tower" : "You fell", cx, y, TextCol, 1, 3);
             y += large.LineHeight + 8;
-            string where = run.Mode == GameMode.Survival ? "Best " + Clock(run.Profile.Get("survivalBest")) : "Zone " + run.Zone + " of " + Data.ZoneCount;
+            string where = run.Arena ? "Floor " + run.Zone + " · Best cleared " + run.Profile.Get("arenaBest") : run.Mode == GameMode.Survival ? "Best " + Clock(run.Profile.Get("survivalBest")) : "Zone " + run.Zone + " of " + Data.ZoneCount;
             Label(small, where + " · " + run.Diff.Name + ", level " + run.Player.Level + ", " + run.Kills + " knockouts in " + Clock(run.Time) + ".", cx, y, TextCol, 1);
             y += small.LineHeight + 8;
             Label(small, "+" + run.RunShards + " shards, for " + run.Profile.Get("shards") + " in total. Spend them in the Lab.", cx, y, Mint, 1);

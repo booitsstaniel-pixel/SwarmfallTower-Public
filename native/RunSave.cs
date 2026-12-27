@@ -78,7 +78,7 @@ namespace Swarmfall
     // sending the app away) is kept in run.txt beside the save. Continuing brings back the whole build (creature
     // and evolutions, level, stats, moves, vitamins, items, allies, gold) at the start of the zone it was left in,
     // with that zone's clock and the chests and altars already used. Enemies and pickups on the ground are not kept.
-    // A run left after its zone's guardian fell continues in the next zone; one left mid-boss sees the boss return.
+    // Classic advances past an open portal. Arena floors keep their exits, unclaimed rewards and defeated boss slots.
     // The file goes when the run ends (win or loss) or a new run starts.
     static class RunSave
     {
@@ -149,7 +149,7 @@ namespace Swarmfall
                 if (!text.StartsWith(Header + "\n") || !text.TrimEnd().EndsWith("\n" + EndMarker)) return;
                 var r = new SaveReader(text);
                 string stage = r.S("stage-name").Replace('_', ' ');
-                Summary = stage + " · Level " + r.I("level") + " · " + (r.I("mode") == (int)GameMode.Survival ? "Survival" : "Zone " + r.I("zone") + " of " + Data.ZoneCount) + " · " + Clock(r.F("time"));
+                Summary = stage + " · Level " + r.I("level") + " · " + (r.I("mode") == (int)GameMode.ArenaRush ? "Arena floor " + r.I("zone") : r.I("mode") == (int)GameMode.Survival ? "Survival" : "Zone " + r.I("zone") + " of " + Data.ZoneCount) + " · " + Clock(r.F("time"));
                 Available = true;
             }
             catch (IOException) { }

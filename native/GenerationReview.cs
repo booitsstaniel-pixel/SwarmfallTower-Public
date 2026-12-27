@@ -5,6 +5,60 @@ using System.Drawing.Imaging;
 
 namespace Swarmfall
 {
+    // Reproducible real-renderer views of preparation, a mixed wave and the cleared gate.
+    sealed class ArenaReviewScript : IFrameScript
+    {
+        readonly Run run;
+        readonly string dir;
+        int frame;
+
+        public ArenaReviewScript(Run run, string dir)
+        {
+            this.run = run;
+            this.dir = dir;
+            Directory.CreateDirectory(dir);
+        }
+
+        public bool BeforeFrame()
+        {
+            if (frame == 0)
+            {
+                run.Mode = GameMode.ArenaRush;
+                run.StartInBiome(Data.Partners[0], 0);
+                run.GodMode = true;
+            }
+            if (frame % 30 == 0)
+            {
+                int scene = frame / 30;
+                if (scene == 6) return true;
+                run.LoadZone(scene < 4 ? scene + 1 : 5, 76543u);
+                run.CamYaw = 0;
+                run.CamPitch = 0.48f;
+                if (scene >= 4)
+                {
+                    run.Director.SummonGuardian(true);
+                    if (scene == 5)
+                    {
+                        while (run.Director.BossIndex() >= 0)
+                            run.DamageEnemy(run.Director.BossIndex(), 1e9f, null, default(HitOpts));
+                        run.PendingLevels = 0;
+                        run.Player.Z = 9;
+                        run.CamTz = 9;
+                    }
+                }
+            }
+            frame++;
+            return false;
+        }
+
+        public void AfterFrame(int w, int h)
+        {
+            if (frame % 30 == 24)
+                using (Bitmap b = ScreenGrab.Screen(w,h))
+                    b.Save(Path.Combine(dir,"arena-" + (frame / 30) + ".png"), ImageFormat.Png);
+        }
+    }
+
     sealed class GenerationReviewScript : IFrameScript
     {
         readonly Run run;readonly string dir;int frame,index;

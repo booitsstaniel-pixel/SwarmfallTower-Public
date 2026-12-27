@@ -278,7 +278,7 @@ namespace Swarmfall
                 window.Show();
                 window.InitGl();
                 // Test scripts get a throwaway profile, so they can never change the player's real save.
-                bool scripted = Arg(args,"--generation-shots") != null || Arg(args, "--portal-shots") != null || Arg(args, "--guardian-stone-shots") != null || Arg(args, "--sunset-shots") != null || Arg(args, "--fusion-pedestal-shots") != null || Arg(args, "--edge-shots") != null || Arg(args, "--valley-shots") != null || Arg(args, "--mesa-shots") != null || Arg(args, "--crystal-shots") != null || Arg(args, "--moss-shots") != null || Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
+                bool scripted = Arg(args,"--arena-shots") != null || Arg(args,"--generation-shots") != null || Arg(args, "--portal-shots") != null || Arg(args, "--guardian-stone-shots") != null || Arg(args, "--sunset-shots") != null || Arg(args, "--fusion-pedestal-shots") != null || Arg(args, "--edge-shots") != null || Arg(args, "--valley-shots") != null || Arg(args, "--mesa-shots") != null || Arg(args, "--crystal-shots") != null || Arg(args, "--moss-shots") != null || Arg(args, "--shots") != null || Arg(args, "--turnaround") != null || Arg(args, "--evolution-shots") != null || Arg(args, "--mode-shots") != null || Arg(args, "--starter-shots") != null;
                 if (!scripted) Music.Shared.Start();
                 string savePath = Arg(args, "--save") ?? Profile.DefaultPath();
                 Profile profile = scripted ? Profile.InMemory() : Profile.Load(savePath);
@@ -320,7 +320,8 @@ namespace Swarmfall
             window.Target = run.Input;
             string shots = Arg(args, "--shots"), turnaround = Arg(args, "--turnaround"), evolution = Arg(args, "--evolution-shots");
             string modeShots = Arg(args, "--mode-shots"), starterShots = Arg(args, "--starter-shots");
-            IFrameScript script = Arg(args,"--generation-shots") != null ? (IFrameScript)new GenerationReviewScript(run,Arg(args,"--generation-shots"))
+            IFrameScript script = Arg(args,"--arena-shots") != null ? (IFrameScript)new ArenaReviewScript(run,Arg(args,"--arena-shots"))
+                : Arg(args,"--generation-shots") != null ? (IFrameScript)new GenerationReviewScript(run,Arg(args,"--generation-shots"))
                 : Arg(args,"--portal-shots") != null ? (IFrameScript)new PortalReviewScript(run,Arg(args,"--portal-shots"))
                 : Arg(args,"--guardian-stone-shots") != null ? (IFrameScript)new GuardianStoneReviewScript(run,Arg(args,"--guardian-stone-shots"))
                 : Arg(args,"--sunset-shots") != null ? (IFrameScript)new SunsetReviewScript(run,Arg(args,"--sunset-shots"))

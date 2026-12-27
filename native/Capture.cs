@@ -48,7 +48,7 @@ namespace Swarmfall
         public void Reset()
         {
             State = CaptureState.None;
-            nextWild = FirstWild;
+            nextWild = run.Arena ? 8 : FirstWild;
             uid = 0;
             OrbVisible = false;
         }

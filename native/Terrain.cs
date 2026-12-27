@@ -56,7 +56,9 @@ namespace Swarmfall
         public bool IsCrystal { get { return Biome.Name == "Crystal Caves"; } }
         public bool IsMesa { get { return Biome.Name == "Arid Mesas"; } }
         public bool IsValley { get { return Biome.Name == "Drowned Valley"; } }
-        public float PlayableRadius { get { return IsCrystal ? 96 : ArenaRadius; } }
+        public const float RushRadius = 32;
+        public readonly bool Compact;
+        public float PlayableRadius { get { return Compact ? RushRadius : IsCrystal ? 96 : ArenaRadius; } }
         public readonly List<GroundPatch> Ice = new List<GroundPatch>();
         public bool OnIce(float x,float z)
         {
@@ -74,9 +76,9 @@ namespace Swarmfall
         }
         public readonly Biome Biome;
 
-        public Terrain(uint seed, Biome biome,int layoutVersion=1)
+        public Terrain(uint seed, Biome biome,int layoutVersion=1, bool compact=false)
         {
-            Biome = biome;Seed=seed;LayoutVersion=layoutVersion;
+            Biome = biome;Seed=seed;LayoutVersion=layoutVersion;Compact=compact;
             PlanLayout(seed);MesaPits=layoutVersion==0?LegacyMesaPits:plannedPits.ToArray();
             var noise = new Noise(seed);
             var rng = new SeededRandom(seed ^ 0x51f15e);
@@ -154,6 +156,12 @@ namespace Swarmfall
                     Props.Add(new Prop { X=x,Z=z,Y=HeightAt(x,z),S=0.25f+rng.Next()*0.4f });
                 }
                 foreach (Prop p in Props) p.Glow=false;
+            }
+            if (Compact)
+            {
+                // Keep the guaranteed chest ring, spawn points and portal usable on every seed.
+                Colliders.RemoveAll(o => M.Hypot(o.X,o.Z) < 17 + o.R);
+                Props.RemoveAll(p => M.Hypot(p.X,p.Z) < 15);
             }
             if(!IsMesa)Props.RemoveAll(p=>M.Hypot(p.X,p.Z)>BoundaryStart-3);
         }
@@ -299,6 +307,11 @@ namespace Swarmfall
                     x = o.X + dx / d * min;
                     z = o.Z + dz / d * min;
                 }
+            }
+            if (Compact && !IsMesa)
+            {
+                float d = M.Hypot(x,z), limit = RushRadius - radius;
+                if (d > limit) { x *= limit/d; z *= limit/d; }
             }
             if(IsMesa) { if(!allowDrop) ClampToMesa(ref x,ref z,radius);return; }
             // Spawn placement stays at the foot of the visible rim. Actual movement collides with its slope.
